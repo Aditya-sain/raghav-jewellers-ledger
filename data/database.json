@@ -1,0 +1,532 @@
+{
+  "orders": [
+    {
+      "id": "RJ-1793522924212",
+      "orderNo": "RJ-885518",
+      "date": "1 Nov 2026, 02:18 pm",
+      "customerName": "Raj verama",
+      "phone": "8607777477",
+      "whatsappNo": "8607777747",
+      "details": "Kurar",
+      "products": [
+        {
+          "productName": "Ring",
+          "weight": 4,
+          "quality": "22K (916 BIS)",
+          "labourCost": 12,
+          "totalGold": 16,
+          "rate": 5000,
+          "amount": 80000,
+          "designImage": "/api/uploads/1793522831534_179352282288567413016463123845.jpg",
+          "designType": "image",
+          "designName": "17935228228856741301646312384562.jpg"
+        }
+      ],
+      "designAttachments": [
+        {
+          "id": "att-1793522847807",
+          "url": "/api/uploads/1793522845204_75983.jpg",
+          "name": "75983.jpg",
+          "type": "image",
+          "size": 168174,
+          "uploadedAt": "01 Nov 2026"
+        },
+        {
+          "id": "att-1793522834271",
+          "url": "/api/uploads/1793522831534_179352282288567413016463123845.jpg",
+          "name": "17935228228856741301646312384562.jpg",
+          "type": "image",
+          "size": 198941,
+          "uploadedAt": "01 Nov 2026"
+        }
+      ],
+      "totalAmount": 80000,
+      "discountPercent": 10,
+      "discountAmount": 8000,
+      "totalAfterDiscount": 72000,
+      "advanceAmount": 0,
+      "totalPaid": 50000,
+      "balanceAmount": 22000,
+      "paymentType": "Online",
+      "payments": [
+        {
+          "id": "pay-1793523062922",
+          "date": "01 Nov 2026, 02:21 pm",
+          "amount": 50000,
+          "paymentType": "Cash",
+          "notes": ""
+        }
+      ],
+      "status": "PENDING"
+    },
+    {
+      "id": "RJ-1793522270768",
+      "orderNo": "RJ-494459",
+      "date": "1 Nov 2026, 02:07 pm",
+      "customerName": "Testing Customer",
+      "phone": "7894561200",
+      "whatsappNo": "7845213695",
+      "details": "Kurar",
+      "products": [
+        {
+          "productName": "Ring",
+          "weight": 4,
+          "quality": "22K (916 BIS)",
+          "labourCost": 12,
+          "totalGold": 16,
+          "rate": 5000,
+          "amount": 80000
+        }
+      ],
+      "designAttachments": [],
+      "totalAmount": 80000,
+      "discountPercent": 10,
+      "discountAmount": 8000,
+      "totalAfterDiscount": 72000,
+      "advanceAmount": 10000,
+      "totalPaid": 72000,
+      "balanceAmount": 0,
+      "paymentType": "Cash",
+      "payments": [
+        {
+          "id": "pay-1793522270768",
+          "date": "1 Nov 2026, 02:07 pm",
+          "amount": 10000,
+          "paymentType": "Cash",
+          "notes": "Initial Advance Booking Payment"
+        },
+        {
+          "id": "pay-1793522426150",
+          "date": "01 Nov 2026, 02:10 pm",
+          "amount": 50000,
+          "paymentType": "Online",
+          "notes": ""
+        },
+        {
+          "id": "pay-1793522469516",
+          "date": "01 Nov 2026, 02:11 pm",
+          "amount": 12000,
+          "paymentType": "Cash",
+          "notes": ""
+        }
+      ],
+      "status": "CLEARED"
+    },
+    {
+      "id": "RJ-1793441566103",
+      "orderNo": "RJ-488970",
+      "date": "31 Oct 2026",
+      "customerName": "Testing 5",
+      "phone": "7539514565",
+      "whatsappNo": "7539514565",
+      "details": "Test",
+      "products": [
+        {
+          "productName": "Mangalsutar",
+          "weight": 25,
+          "quality": "22K (916 BIS)",
+          "labourCost": 5,
+          "totalGold": 30,
+          "rate": 5000,
+          "amount": 150000,
+          "designImage": "/api/uploads/1793441536662_IMG-20261028-WA0007.jpg",
+          "designType": "image",
+          "designName": "IMG-20261028-WA0007.jpg"
+        }
+      ],
+      "designAttachments": [
+        {
+          "id": "att-prod-1793441566084-0",
+          "url": "/api/uploads/1793441536662_IMG-20261028-WA0007.jpg",
+          "name": "IMG-20261028-WA0007.jpg",
+          "type": "image"
+        }
+      ],
+      "totalAmount": 150000,
+      "discountPercent": 0,
+      "discountAmount": 0,
+      "totalAfterDiscount": 150000,
+      "advanceAmount": 50000,
+      "totalPaid": 50000,
+      "balanceAmount": 100000,
+      "paymentType": "Online",
+      "payments": [
+        {
+          "id": "pay-1793441566085",
+          "date": "31 Oct 2026",
+          "amount": 50000,
+          "paymentType": "Online",
+          "notes": "Initial Advance Booking Payment"
+        }
+      ],
+      "status": "PENDING"
+    },
+    {
+      "id": "RJ-1793439248320",
+      "orderNo": "RJ-753480",
+      "date": "31 Oct 2026",
+      "customerName": "Testing 4",
+      "phone": "4567891323",
+      "whatsappNo": "4567891323",
+      "details": "test",
+      "products": [
+        {
+          "productName": "balliya",
+          "weight": 7,
+          "quality": "22K (916 BIS)",
+          "labourCost": 5,
+          "totalGold": 12,
+          "rate": 2000,
+          "amount": 24000,
+          "designImage": "/api/uploads/1793439237214_two.png",
+          "designType": "image",
+          "designName": "two.png"
+        }
+      ],
+      "designAttachments": [
+        {
+          "id": "att-prod-1793439248319-0",
+          "url": "/api/uploads/1793439237214_two.png",
+          "name": "two.png",
+          "type": "image"
+        }
+      ],
+      "totalAmount": 24000,
+      "discountPercent": 10,
+      "discountAmount": 2400,
+      "totalAfterDiscount": 21600,
+      "advanceAmount": 21600,
+      "totalPaid": 21600,
+      "balanceAmount": 0,
+      "paymentType": "Online",
+      "payments": [
+        {
+          "id": "pay-1793439248319",
+          "date": "31 Oct 2026",
+          "amount": 21600,
+          "paymentType": "Online",
+          "notes": "Full payment on purchase"
+        }
+      ],
+      "status": "DELIVERED",
+      "deliveredDate": "31 Oct 2026"
+    },
+    {
+      "id": "RJ-1793439044077",
+      "orderNo": "RJ-944343",
+      "date": "31 Oct 2026",
+      "customerName": "Testing 3",
+      "phone": "1234569870",
+      "whatsappNo": "1234569870",
+      "details": "Testing 3",
+      "products": [
+        {
+          "productName": "Ring",
+          "weight": 22,
+          "quality": "22K (916 BIS)",
+          "labourCost": 10,
+          "totalGold": 32,
+          "rate": 3000,
+          "amount": 96000,
+          "designImage": "/api/uploads/1793438919780_top_logo.png",
+          "designType": "image",
+          "designName": "top logo.png"
+        },
+        {
+          "productName": "chain",
+          "weight": 18,
+          "quality": "22K (916 BIS)",
+          "labourCost": 5,
+          "totalGold": 23,
+          "rate": 4000,
+          "amount": 92000,
+          "designImage": "/api/uploads/1793438927600_one.png",
+          "designType": "image",
+          "designName": "one.png"
+        }
+      ],
+      "designAttachments": [
+        {
+          "id": "att-prod-1793439044075-1",
+          "url": "/api/uploads/1793438927600_one.png",
+          "name": "one.png",
+          "type": "image"
+        },
+        {
+          "id": "att-prod-1793439044075-0",
+          "url": "/api/uploads/1793438919780_top_logo.png",
+          "name": "top logo.png",
+          "type": "image"
+        }
+      ],
+      "totalAmount": 188000,
+      "discountPercent": 10,
+      "discountAmount": 18800,
+      "totalAfterDiscount": 169200,
+      "advanceAmount": 120000,
+      "totalPaid": 140000,
+      "balanceAmount": 29200,
+      "paymentType": "Online",
+      "payments": [
+        {
+          "id": "pay-1793439044075",
+          "date": "31 Oct 2026",
+          "amount": 120000,
+          "paymentType": "Online",
+          "notes": "Initial Advance Booking Payment"
+        },
+        {
+          "id": "pay-1793439323268",
+          "date": "31 Oct 2026",
+          "amount": 20000,
+          "paymentType": "Online",
+          "notes": "Part payment received"
+        }
+      ],
+      "status": "PENDING"
+    },
+    {
+      "id": "RJ-1793436505721",
+      "orderNo": "RJ-761454",
+      "date": "31 Oct 2026",
+      "customerName": "Testing 1",
+      "phone": "7894561232",
+      "whatsappNo": "9874125632",
+      "details": "Testing 1",
+      "products": [
+        {
+          "productName": "chain",
+          "weight": 40,
+          "quality": "22K (916 BIS)",
+          "labourCost": 20,
+          "totalGold": 60,
+          "rate": 8000,
+          "amount": 480000,
+          "designImage": "/api/uploads/1793436891351_Kissan_villa_logo.jpeg",
+          "designType": "image",
+          "designName": "Kissan_villa_logo.jpeg"
+        }
+      ],
+      "designAttachments": [
+        {
+          "id": "att-761454",
+          "url": "/api/uploads/1793436891351_Kissan_villa_logo.jpeg",
+          "name": "Kissan_villa_logo.jpeg",
+          "type": "image"
+        }
+      ],
+      "totalAmount": 480000,
+      "discountPercent": 10,
+      "discountAmount": 48000,
+      "totalAfterDiscount": 432000,
+      "advanceAmount": 432000,
+      "totalPaid": 432000,
+      "balanceAmount": 0,
+      "paymentType": "Cash",
+      "payments": [
+        {
+          "id": "pay-1793436505719",
+          "date": "31 Oct 2026",
+          "amount": 432000,
+          "paymentType": "Cash",
+          "notes": "Full payment on purchase"
+        }
+      ],
+      "status": "DELIVERED",
+      "deliveredDate": "31 Oct 2026"
+    },
+    {
+      "id": "RJ-1793436302364",
+      "orderNo": "RJ-193578",
+      "date": "31 Oct 2026",
+      "customerName": "Testing",
+      "phone": "7894561238",
+      "whatsappNo": "7894561238",
+      "details": "Ambala",
+      "products": [
+        {
+          "productName": "Ring",
+          "weight": 25,
+          "quality": "22K (916 BIS)",
+          "labourCost": 22,
+          "totalGold": 47,
+          "rate": 1500,
+          "amount": 70500,
+          "designImage": "/api/uploads/1793436288559_Extracting_golden_logo_emblem_.jpg",
+          "designType": "image",
+          "designName": "Extracting_golden_logo_emblem_.jpg"
+        }
+      ],
+      "designAttachments": [
+        {
+          "id": "att-193578",
+          "url": "/api/uploads/1793436288559_Extracting_golden_logo_emblem_.jpg",
+          "name": "Extracting_golden_logo_emblem_.jpg",
+          "type": "image"
+        }
+      ],
+      "totalAmount": 70500,
+      "discountPercent": 10,
+      "discountAmount": 7050,
+      "totalAfterDiscount": 63450,
+      "advanceAmount": 50000,
+      "totalPaid": 50450,
+      "balanceAmount": 13000,
+      "paymentType": "Online",
+      "payments": [
+        {
+          "id": "pay-1793436302350",
+          "date": "31 Oct 2026",
+          "amount": 50000,
+          "paymentType": "Online",
+          "notes": "Initial Advance Booking Payment"
+        },
+        {
+          "id": "pay-1793439390388",
+          "date": "31 Oct 2026",
+          "amount": 450,
+          "paymentType": "Cash",
+          "notes": ""
+        }
+      ],
+      "status": "PENDING"
+    },
+    {
+      "id": "RJ-1793338248026",
+      "orderNo": "RJ-651467",
+      "date": "30 Oct 2026",
+      "customerName": "Danish",
+      "phone": "2587413690",
+      "whatsappNo": "2587413690",
+      "details": "Chd",
+      "products": [
+        {
+          "productName": "Chain",
+          "weight": 8,
+          "quality": "22K (916 BIS)",
+          "labourCost": 50,
+          "totalGold": 58,
+          "rate": 5500,
+          "amount": 319000
+        }
+      ],
+      "totalAmount": 319000,
+      "discountPercent": 0,
+      "discountAmount": 0,
+      "totalAfterDiscount": 319000,
+      "advanceAmount": 200000,
+      "totalPaid": 200000,
+      "balanceAmount": 119000,
+      "paymentType": "Cash",
+      "payments": [
+        {
+          "id": "pay-1793338248020",
+          "date": "30 Oct 2026",
+          "amount": 200000,
+          "paymentType": "Cash",
+          "notes": "Initial Advance Booking Payment"
+        }
+      ],
+      "status": "PENDING"
+    },
+    {
+      "id": "RJ-1793267734174",
+      "orderNo": "RJ-429608",
+      "date": "29 Oct 2026",
+      "customerName": "Sapna",
+      "phone": "8521479632",
+      "whatsappNo": "8521479632",
+      "details": "YNR",
+      "products": [
+        {
+          "productName": "Ring",
+          "weight": 5,
+          "quality": "22K (916 BIS)",
+          "labourCost": 150,
+          "totalGold": 155,
+          "rate": 250,
+          "amount": 38750
+        }
+      ],
+      "totalAmount": 38750,
+      "discountPercent": 10,
+      "discountAmount": 3875,
+      "totalAfterDiscount": 34875,
+      "advanceAmount": 34875,
+      "totalPaid": 34875,
+      "balanceAmount": 0,
+      "paymentType": "Cash",
+      "payments": [
+        {
+          "id": "pay-1793267734169",
+          "date": "29 Oct 2026",
+          "amount": 34875,
+          "paymentType": "Cash",
+          "notes": "Full payment on purchase"
+        }
+      ],
+      "status": "DELIVERED",
+      "deliveredDate": "29 Oct 2026"
+    },
+    {
+      "id": "RJ-1793266163085",
+      "orderNo": "RJ-642473",
+      "date": "29 Oct 2026",
+      "customerName": "Aditya",
+      "phone": "9729121898",
+      "whatsappNo": "9729121898",
+      "details": "Ambala",
+      "products": [
+        {
+          "productName": "Ring",
+          "weight": 5,
+          "quality": "22K (916 BIS)",
+          "labourCost": 250,
+          "totalGold": 255,
+          "rate": 25000,
+          "amount": 6375000
+        }
+      ],
+      "totalAmount": 6375000,
+      "discountPercent": 10,
+      "discountAmount": 637500,
+      "totalAfterDiscount": 5737500,
+      "advanceAmount": 50000,
+      "totalPaid": 5737500,
+      "balanceAmount": 0,
+      "paymentType": "Cash",
+      "payments": [
+        {
+          "id": "pay-1793266163072",
+          "date": "29 Oct 2026",
+          "amount": 50000,
+          "paymentType": "Cash",
+          "notes": "Initial Advance Booking Payment"
+        },
+        {
+          "id": "pay-1793266336621",
+          "date": "29 Oct 2026",
+          "amount": 50000,
+          "paymentType": "Cash",
+          "notes": ""
+        },
+        {
+          "id": "pay-1793266336667",
+          "date": "29 Oct 2026",
+          "amount": 50000,
+          "paymentType": "Cash",
+          "notes": ""
+        },
+        {
+          "id": "pay-1793266367381",
+          "date": "29 Oct 2026",
+          "amount": 5587500,
+          "paymentType": "Cash",
+          "notes": ""
+        }
+      ],
+      "status": "DELIVERED",
+      "deliveredDate": "29 Oct 2026"
+    }
+  ]
+}
