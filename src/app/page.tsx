@@ -44,12 +44,13 @@ import {
   ChevronDown,
   ShoppingBag,
 } from "lucide-react";
-import { OrderRecord, PaymentEntry, DesignAttachment } from "@/lib/db";
+import { OrderRecord, PaymentEntry, DesignAttachment, DesignCatalogItem, DesignCategory } from "@/lib/db";
 import { createOrderPdfBlob, generateLuxuryElementPdf } from "@/lib/pdfGenerator";
 
 interface ProductFormItem {
   id: string;
   productName: string;
+  size?: string;
   weight: number | "";
   quality: string;
   labourCost: number | "";
@@ -242,7 +243,7 @@ function LuxuryEmblemLogo() {
 export default function Page() {
   // Navigation State
   const [activeTab, setActiveTab] = useState<
-    "billing" | "active_orders" | "completed_bills" | "customers" | "dashboard" | "reports"
+    "billing" | "active_orders" | "completed_bills" | "customers" | "designs" | "dashboard" | "reports"
   >("billing");
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState("");
@@ -274,6 +275,7 @@ export default function Page() {
   const [phone, setPhone] = useState("");
   const [whatsappNo, setWhatsappNo] = useState("");
   const [details, setDetails] = useState("");
+  const [deliveryDate, setDeliveryDate] = useState("");
 
   // Returning Customer History State
   const [pastCustomerOrders, setPastCustomerOrders] = useState<OrderRecord[]>([]);
@@ -284,34 +286,40 @@ export default function Page() {
     orders: OrderRecord[];
   } | null>(null);
 
-  // Products State
+  // Products State (Blank Form by default for fresh billing)
   const [products, setProducts] = useState<ProductFormItem[]>([
     {
       id: "prod-1",
-      productName: "Ring",
-      weight: 22,
+      productName: "",
+      size: "",
+      weight: "",
       quality: "22K (916 BIS)",
-      labourCost: 10,
-      rate: 3000,
-    },
-    {
-      id: "prod-2",
-      productName: "Chain",
-      weight: 18,
-      quality: "22K (916 BIS)",
-      labourCost: 5,
-      rate: 4000,
+      labourCost: "",
+      rate: "",
     },
   ]);
 
-  // Payment State
-  const [discountPercent, setDiscountPercent] = useState<number | "">(10);
-  const [advanceAmount, setAdvanceAmount] = useState<number | "">(120000);
+  // Payment State (Direct Rupee Discount & Blank by default)
+  const [discountAmount, setDiscountAmount] = useState<number | "">("");
+  const [advanceAmount, setAdvanceAmount] = useState<number | "">("");
   const [paymentType, setPaymentType] = useState<"Cash" | "Online">("Cash");
 
   // Orders State (loaded from Database)
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(true);
+
+  // Designs Catalog State (7 Categories)
+  const [catalogDesigns, setCatalogDesigns] = useState<DesignCatalogItem[]>([]);
+  const [selectedDesignCategory, setSelectedDesignCategory] = useState<string>("All");
+  const [designSearchQuery, setDesignSearchQuery] = useState("");
+  const [isUploadDesignModalOpen, setIsUploadDesignModalOpen] = useState(false);
+  const [uploadCategory, setUploadCategory] = useState<DesignCategory>("Ring");
+  const [uploadDesignName, setUploadDesignName] = useState("");
+  const [uploadWeightEstimate, setUploadWeightEstimate] = useState("");
+  const [uploadNotes, setUploadNotes] = useState("");
+  const [uploadDesignFile, setUploadDesignFile] = useState<File | null>(null);
+  const [uploadDesignPreviewUrl, setUploadDesignPreviewUrl] = useState<string>("");
+  const [isSubmittingDesign, setIsSubmittingDesign] = useState(false);
 
   // Modal States
   const [currentPrintBill, setCurrentPrintBill] = useState<OrderRecord | null>(null);
@@ -565,8 +573,21 @@ export default function Page() {
     }
   };
 
+  const loadCatalogDesigns = async () => {
+    try {
+      const res = await fetch("/api/designs");
+      const data = await res.json();
+      if (data.success && data.designs) {
+        setCatalogDesigns(data.designs);
+      }
+    } catch (err) {
+      console.error("Error loading catalog designs:", err);
+    }
+  };
+
   useEffect(() => {
     loadOrders();
+    loadCatalogDesigns();
   }, []);
 
   // Customer lookup for returning customer
@@ -613,6 +634,7 @@ export default function Page() {
       {
         id: `prod-${Date.now()}`,
         productName: "",
+        size: "",
         weight: "",
         quality: "22K (916 BIS)",
         labourCost: "",
@@ -637,33 +659,34 @@ export default function Page() {
     return { totalGold, amount };
   };
 
-  // Grand Totals Calculation
+  // Grand Totals Calculation (Direct Rupee Discount)
   const totalAmount = products.reduce((sum, p) => sum + getProductCalculations(p).amount, 0);
-  const numDiscount = Math.max(0, Math.min(100, Number(discountPercent) || 0));
-  const discountAmount = Math.round((totalAmount * numDiscount) / 100);
-  const totalAfterDiscount = Math.max(0, totalAmount - discountAmount);
+  const numDiscount = Math.max(0, Number(discountAmount) || 0);
+  const totalAfterDiscount = Math.max(0, totalAmount - numDiscount);
 
   const numAdvance = Math.max(0, Number(advanceAmount) || 0);
   const billAmount = Math.max(0, totalAfterDiscount - numAdvance);
 
-  // Reset form
+  // Reset form to completely empty state
   const handleResetForm = () => {
     setCustomerName("");
     setPhone("");
     setWhatsappNo("");
     setDetails("");
+    setDeliveryDate("");
     setPastCustomerOrders([]);
     setProducts([
       {
         id: `prod-${Date.now()}`,
         productName: "",
+        size: "",
         weight: "",
         quality: "22K (916 BIS)",
         labourCost: "",
         rate: "",
       },
     ]);
-    setDiscountPercent("");
+    setDiscountAmount("");
     setAdvanceAmount("");
     setPaymentType("Cash");
     setOrderAttachments([]);
@@ -717,6 +740,7 @@ export default function Page() {
       const calc = getProductCalculations(p);
       return {
         productName: p.productName.trim(),
+        size: p.size?.trim() || undefined,
         weight: Number(p.weight) || 0,
         quality: p.quality,
         labourCost: Number(p.labourCost) || 0,
@@ -763,11 +787,12 @@ export default function Page() {
       phone: cleanPhone,
       whatsappNo: cleanWhatsapp || cleanPhone,
       details: details.trim(),
+      deliveryDate: deliveryDate ? deliveryDate.trim() : undefined,
       products: calculatedProducts,
       designAttachments: allAttachments,
       totalAmount,
-      discountPercent: numDiscount,
-      discountAmount,
+      discountPercent: totalAmount > 0 ? Math.round((numDiscount / totalAmount) * 100) : 0,
+      discountAmount: numDiscount,
       totalAfterDiscount,
       advanceAmount: numAdvance,
       totalPaid: numAdvance,
@@ -892,6 +917,111 @@ export default function Page() {
     } catch (err: any) {
       alert("Error deleting order: " + err.message);
     }
+  };
+
+  // Catalog Design Handlers
+  const handleSaveNewCatalogDesign = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!uploadDesignFile && !uploadDesignPreviewUrl) {
+      alert("Please select or capture a photo of the design.");
+      return;
+    }
+    try {
+      setIsSubmittingDesign(true);
+      let imageUrl = uploadDesignPreviewUrl;
+      if (uploadDesignFile) {
+        const uploaded = await uploadFileToServer(uploadDesignFile);
+        imageUrl = uploaded.url;
+      }
+
+      const payload = {
+        category: uploadCategory,
+        name: uploadDesignName.trim() || `${uploadCategory} Design`,
+        imageUrl,
+        weightEstimate: uploadWeightEstimate.trim(),
+        notes: uploadNotes.trim(),
+      };
+
+      const res = await fetch("/api/designs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCatalogDesigns((prev) => [data.design, ...prev]);
+        setIsUploadDesignModalOpen(false);
+        setUploadDesignName("");
+        setUploadWeightEstimate("");
+        setUploadNotes("");
+        setUploadDesignFile(null);
+        setUploadDesignPreviewUrl("");
+        alert(`${uploadCategory} design successfully added to catalog!`);
+      } else {
+        alert("Failed to save design: " + (data.error || "Unknown error"));
+      }
+    } catch (err: any) {
+      console.error("Design save error:", err);
+      alert("Error saving design: " + (err.message || "Please try again"));
+    } finally {
+      setIsSubmittingDesign(false);
+    }
+  };
+
+  const handleDeleteCatalogDesign = async (id: string, name: string) => {
+    if (!confirm(`Are you sure you want to remove "${name}" from designs catalog?`)) {
+      return;
+    }
+    try {
+      const res = await fetch(`/api/designs?id=${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCatalogDesigns((prev) => prev.filter((d) => d.id !== id));
+      } else {
+        alert("Failed to delete design: " + (data.error || "Unknown error"));
+      }
+    } catch (err) {
+      alert("Network error deleting design.");
+    }
+  };
+
+  const handleUseDesignInBill = (design: DesignCatalogItem) => {
+    setProducts((prev) => {
+      if (prev.length === 1 && !prev[0].productName && !prev[0].weight) {
+        return [
+          {
+            id: prev[0].id,
+            productName: design.name || design.category,
+            size: "",
+            weight: "",
+            quality: "22K (916 BIS)",
+            labourCost: "",
+            rate: "",
+            designImage: design.imageUrl,
+            designName: design.name,
+            designType: "image",
+          },
+        ];
+      }
+      return [
+        ...prev,
+        {
+          id: `prod-${Date.now()}`,
+          productName: design.name || design.category,
+          size: "",
+          weight: "",
+          quality: "22K (916 BIS)",
+          labourCost: "",
+          rate: "",
+          designImage: design.imageUrl,
+          designName: design.name,
+          designType: "image",
+        },
+      ];
+    });
+    setActiveTab("billing");
   };
 
   // PDF Generator helper - captures luxury DOM element when visible, or high-fidelity vector PDF
@@ -1253,7 +1383,32 @@ export default function Page() {
               <span>Customer History</span>
             </button>
 
-
+            {/* 6. Designs Catalog (7 Categories) */}
+            <button
+              onClick={() => {
+                setActiveTab("designs");
+                setIsMobileMenuOpen(false);
+              }}
+              className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition text-left cursor-pointer ${
+                activeTab === "designs"
+                  ? "bg-gradient-to-r from-[#9b631d] to-[#b87c2b] text-white shadow-sm"
+                  : "text-slate-600 hover:bg-[#faf4ea] hover:text-[#845214]"
+              }`}
+            >
+              <div className="flex items-center gap-3">
+                <Sparkles className="h-4 w-4" />
+                <span>Designs</span>
+              </div>
+              <span
+                className={`text-[11px] px-2 py-0.5 rounded-full font-bold ${
+                  activeTab === "designs"
+                    ? "bg-white text-[#845214]"
+                    : "bg-[#faedd8] text-[#9b631d]"
+                }`}
+              >
+                {catalogDesigns.length}
+              </span>
+            </button>
 
             {/* 7. Reports */}
             <button
@@ -1298,7 +1453,7 @@ export default function Page() {
           {/* Left Title with Gold Icon Badge */}
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-xl bg-[#faedd8] border border-[#f3d7af] text-[#9b631d] flex items-center justify-center shrink-0 shadow-2xs">
-              <CreditCard className="h-5 w-5" />
+              {activeTab === "designs" ? <Sparkles className="h-5 w-5" /> : <CreditCard className="h-5 w-5" />}
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-black tracking-tight text-slate-900 leading-none">
@@ -1306,11 +1461,14 @@ export default function Page() {
                 {activeTab === "active_orders" && "Active Bookings"}
                 {activeTab === "completed_bills" && "Completed Bills"}
                 {activeTab === "customers" && "Customer History Directory"}
+                {activeTab === "designs" && "Jewellery Designs Catalog"}
                 {activeTab === "dashboard" && "Dashboard & Overview"}
                 {activeTab === "reports" && "Financial Reports"}
               </h2>
               <p className="text-[11px] text-slate-500 mt-0.5 hidden xs:block">
-                Create a new jewellery order, manage items, payments and generate bill.
+                {activeTab === "designs"
+                  ? "Browse and showcase jewellery designs across 7 categories or upload new styles."
+                  : "Create a new jewellery order, manage items, payments and generate bill."}
               </p>
             </div>
           </div>
@@ -1397,8 +1555,8 @@ export default function Page() {
                     </div>
                   )}
 
-                  {/* 4 Inputs in 1 Row (Responsive Grid from Image 1) */}
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                  {/* 5 Inputs in 1 Row (Responsive Grid with Delivery Date) */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 sm:gap-4">
                     {/* Phone No */}
                     <div>
                       <div className="flex justify-between items-center mb-1">
@@ -1459,6 +1617,22 @@ export default function Page() {
                       </div>
                     </div>
 
+                    {/* Delivery Date */}
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">
+                        Delivery Date
+                      </label>
+                      <div className="relative">
+                        <Calendar className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+                        <input
+                          type="date"
+                          value={deliveryDate}
+                          onChange={(e) => setDeliveryDate(e.target.value)}
+                          className="w-full pl-8 pr-2 py-2 text-xs font-medium bg-white border border-[#e2d5c3] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#ba7c2b]"
+                        />
+                      </div>
+                    </div>
+
                     {/* Details */}
                     <div>
                       <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -1508,6 +1682,7 @@ export default function Page() {
                           <th className="p-2.5 text-center w-8">#</th>
                           <th className="p-2.5 text-left">Product Name <span className="text-rose-500">*</span></th>
                           <th className="p-2.5 text-center w-20">Weight *</th>
+                          <th className="p-2.5 text-center w-20">Size</th>
                           <th className="p-2.5 text-center w-36">Quality</th>
                           <th className="p-2.5 text-center w-24">Labour Cost</th>
                           <th className="p-2.5 text-center w-24">Total Gold</th>
@@ -1550,6 +1725,17 @@ export default function Page() {
                                   placeholder="0.00"
                                   className="w-full px-2 py-1.5 text-center font-mono font-bold bg-slate-50/70 border border-[#ded0bf] rounded-lg text-xs focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#ba7c2b]"
                                   required
+                                />
+                              </td>
+
+                              {/* Size */}
+                              <td className="p-2">
+                                <input
+                                  type="text"
+                                  value={item.size || ""}
+                                  onChange={(e) => handleUpdateProduct(idx, "size", e.target.value)}
+                                  placeholder="Size"
+                                  className="w-full px-2 py-1.5 text-center font-semibold bg-slate-50/70 border border-[#ded0bf] rounded-lg text-xs focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#ba7c2b]"
                                 />
                               </td>
 
@@ -1757,21 +1943,32 @@ export default function Page() {
                       </span>
                     </div>
 
-                    {/* Discount Input */}
+                    {/* Discount Input (In Direct Rupees) */}
                     <div>
                       <div className="flex items-center gap-1.5 text-slate-700 text-xs font-bold mb-1">
                         <Tag className="h-3.5 w-3.5 text-amber-600" />
-                        <label>Discount (%)</label>
+                        <label>Discount (₹)</label>
                       </div>
-                      <input
-                        type="number"
-                        min="0"
-                        max="100"
-                        value={discountPercent}
-                        onChange={(e) => setDiscountPercent(e.target.value === "" ? "" : Number(e.target.value))}
-                        placeholder="0"
-                        className="w-full px-3 py-2 text-sm font-bold bg-white border border-[#ded0bf] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#ba7c2b]"
-                      />
+                      <div className="relative">
+                        <span className="absolute left-3 top-2.5 text-sm font-bold text-slate-400">₹</span>
+                        <input
+                          type="number"
+                          min="0"
+                          max={totalAmount || undefined}
+                          value={discountAmount}
+                          onChange={(e) => {
+                            const val = e.target.value === "" ? "" : Number(e.target.value);
+                            if (typeof val === "number" && totalAmount > 0 && val > totalAmount) {
+                              alert(`Discount cannot exceed Total Amount of ₹${totalAmount.toLocaleString("en-IN")}.`);
+                              setDiscountAmount(totalAmount);
+                              return;
+                            }
+                            setDiscountAmount(val);
+                          }}
+                          placeholder="0"
+                          className="w-full pl-7 pr-3 py-2 text-sm font-bold bg-white border border-[#ded0bf] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#ba7c2b]"
+                        />
+                      </div>
                     </div>
 
                     {/* Total Amount After Discount (Soft Green Card) */}
@@ -1901,10 +2098,10 @@ export default function Page() {
                     <div className="flex items-center justify-between text-emerald-700">
                       <span className="flex items-center gap-1.5">
                         <Tag className="h-3.5 w-3.5 text-emerald-600" />
-                        <span>Discount ({numDiscount}%)</span>
+                        <span>Discount (₹)</span>
                       </span>
                       <span className="font-mono font-bold">
-                        - ₹ {discountAmount.toLocaleString("en-IN")}
+                        - ₹ {numDiscount.toLocaleString("en-IN")}
                       </span>
                     </div>
 
@@ -2363,7 +2560,216 @@ export default function Page() {
             </div>
           )}
 
+          {/* ======================================================== */}
+          {/* TAB 6: DESIGNS CATALOG (7 CATEGORIES + UPLOAD)           */}
+          {/* ======================================================== */}
+          {activeTab === "designs" && (
+            <div className="space-y-5">
+              {/* Top Header Card */}
+              <div className="bg-[#fffdfa] border border-[#ebdcc9] rounded-2xl p-5 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <div className="h-8 w-8 rounded-xl bg-[#faedd8] border border-[#f3d7af] text-[#9b631d] flex items-center justify-center font-bold text-sm">
+                      <Sparkles className="h-4 w-4" />
+                    </div>
+                    <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
+                      Jewellery Designs Catalog
+                    </h2>
+                    <span className="text-xs px-2.5 py-0.5 rounded-full bg-[#fdf2df] text-[#875518] font-bold border border-[#f5dcaf]">
+                      {catalogDesigns.length} Designs
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Explore curated jewellery collections across 7 categories or upload new designs to showcase to customers.
+                  </p>
+                </div>
 
+                <div className="flex items-center gap-2 flex-wrap">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUploadCategory("Ring");
+                      setIsUploadDesignModalOpen(true);
+                    }}
+                    className="flex items-center gap-2 bg-gradient-to-r from-[#945f1d] via-[#a87028] to-[#b88034] hover:from-[#845214] hover:to-[#a76f25] text-white px-4 py-2.5 rounded-xl text-xs font-bold transition shadow-md shadow-[#a87028]/20 cursor-pointer"
+                  >
+                    <Plus className="h-4 w-4" />
+                    <span>+ Upload New Design</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* 7 Categories Filter Tabs + All */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-2 scrollbar-none">
+                {[
+                  "All",
+                  "Ring",
+                  "Locket / Mangalsutra",
+                  "Chain",
+                  "Payal",
+                  "Chutki",
+                  "Tops",
+                  "Kadda",
+                ].map((cat) => {
+                  const count =
+                    cat === "All"
+                      ? catalogDesigns.length
+                      : catalogDesigns.filter((d) => d.category === cat).length;
+                  const isSelected = selectedDesignCategory === cat;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setSelectedDesignCategory(cat)}
+                      className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold transition whitespace-nowrap cursor-pointer shadow-2xs ${
+                        isSelected
+                          ? "bg-gradient-to-r from-[#9b631d] to-[#b87c2b] text-white shadow-sm"
+                          : "bg-white border border-[#ebdcc9] text-slate-700 hover:bg-[#faf4ea] hover:text-[#845214]"
+                      }`}
+                    >
+                      <span>{cat}</span>
+                      <span
+                        className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                          isSelected
+                            ? "bg-white/25 text-white"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Design Cards Grid */}
+              {(() => {
+                const filtered = catalogDesigns.filter((d) => {
+                  const matchesCategory =
+                    selectedDesignCategory === "All" || d.category === selectedDesignCategory;
+                  const matchesSearch =
+                    !designSearchQuery ||
+                    d.name.toLowerCase().includes(designSearchQuery.toLowerCase()) ||
+                    d.category.toLowerCase().includes(designSearchQuery.toLowerCase()) ||
+                    (d.notes && d.notes.toLowerCase().includes(designSearchQuery.toLowerCase()));
+                  return matchesCategory && matchesSearch;
+                });
+
+                if (filtered.length === 0) {
+                  return (
+                    <div className="bg-white border-2 border-dashed border-[#ebdcc9] rounded-2xl p-12 text-center text-slate-400 space-y-3">
+                      <div className="h-16 w-16 mx-auto rounded-full bg-[#fef7e7] border border-[#fae5b9] flex items-center justify-center text-[#9b631d]">
+                        <Sparkles className="h-8 w-8" />
+                      </div>
+                      <div>
+                        <p className="text-base font-bold text-slate-800">
+                          No designs in {selectedDesignCategory === "All" ? "catalog" : selectedDesignCategory} yet
+                        </p>
+                        <p className="text-xs text-slate-400 mt-0.5">
+                          Upload custom jewellery photos or catalogue designs to showcase to customers.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (selectedDesignCategory !== "All") {
+                            setUploadCategory(selectedDesignCategory as DesignCategory);
+                          }
+                          setIsUploadDesignModalOpen(true);
+                        }}
+                        className="inline-flex items-center gap-2 bg-[#b3792b] hover:bg-[#9a641f] text-white px-5 py-2.5 rounded-xl text-xs font-bold transition shadow-xs cursor-pointer mt-2"
+                      >
+                        <Plus className="h-4 w-4" />
+                        <span>Upload {selectedDesignCategory === "All" ? "First" : selectedDesignCategory} Design</span>
+                      </button>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4 sm:gap-5">
+                    {filtered.map((design) => (
+                      <div
+                        key={design.id}
+                        className="group bg-[#fffdfa] border border-[#ebdcc9] rounded-2xl overflow-hidden shadow-xs hover:border-[#dfa742] hover:shadow-md transition flex flex-col"
+                      >
+                        {/* Image Preview Box */}
+                        <div
+                          onClick={() =>
+                            setPreviewingDesign({
+                              url: design.imageUrl,
+                              name: design.name,
+                              type: "image",
+                              productName: design.category,
+                            })
+                          }
+                          className="relative aspect-4/3 bg-slate-100 overflow-hidden cursor-pointer"
+                        >
+                          <img
+                            src={design.imageUrl}
+                            alt={design.name}
+                            className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
+                          />
+                          <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 transition flex items-center justify-center gap-2 text-white text-xs font-bold">
+                            <ZoomIn className="h-5 w-5" />
+                            <span>Click to Zoom</span>
+                          </div>
+                          {/* Category Pill Tag */}
+                          <span className="absolute top-2.5 left-2.5 px-2.5 py-1 rounded-lg bg-black/60 backdrop-blur-xs text-[#ffe7a3] font-bold text-[10px] tracking-wide border border-white/20">
+                            {design.category}
+                          </span>
+                        </div>
+
+                        {/* Card Body */}
+                        <div className="p-3.5 flex-1 flex flex-col justify-between space-y-2">
+                          <div>
+                            <h4 className="font-extrabold text-sm text-slate-900 group-hover:text-[#9b631d] transition">
+                              {design.name}
+                            </h4>
+                            {design.weightEstimate && (
+                              <p className="text-[11px] font-mono font-bold text-amber-800 mt-0.5">
+                                Est. Weight: {design.weightEstimate}
+                              </p>
+                            )}
+                            {design.notes && (
+                              <p className="text-[11px] text-slate-500 line-clamp-2 mt-1">
+                                {design.notes}
+                              </p>
+                            )}
+                            <span className="text-[10px] text-slate-400 block mt-1">
+                              Uploaded: {design.uploadedAt}
+                            </span>
+                          </div>
+
+                          {/* Card Actions */}
+                          <div className="pt-2 border-t border-[#f0e3d2] flex items-center justify-between gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => handleUseDesignInBill(design)}
+                              className="flex-1 flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg bg-[#faedd8] hover:bg-[#f3dcb8] text-[#875518] text-[11px] font-bold transition cursor-pointer"
+                              title="Add this item directly into Customer Billing"
+                            >
+                              <Plus className="h-3 w-3" />
+                              <span>Use in Bill</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCatalogDesign(design.id, design.name)}
+                              className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition cursor-pointer"
+                              title="Remove from Catalog"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
+            </div>
+          )}
 
           {/* ======================================================== */}
           {/* TAB 7: REPORTS                                           */}
@@ -2578,6 +2984,11 @@ export default function Page() {
                     <strong className="text-sm sm:text-base font-extrabold text-slate-900 block leading-tight">
                       {currentPrintBill.customerName}
                     </strong>
+                    {currentPrintBill.deliveryDate && (
+                      <span className="text-[10px] text-amber-800 font-bold block mt-0.5">
+                        Expected Delivery: {currentPrintBill.deliveryDate}
+                      </span>
+                    )}
                     {currentPrintBill.details && (
                       <span className="text-[10px] text-slate-500 block">{currentPrintBill.details}</span>
                     )}
@@ -2606,6 +3017,7 @@ export default function Page() {
                   <thead>
                     <tr className="bg-[#0c2338] text-white font-bold text-center">
                       <th className="p-2 text-left">Item Description</th>
+                      <th className="p-2">Size</th>
                       <th className="p-2">Quality</th>
                       <th className="p-2">Weight</th>
                       <th className="p-2">Labour</th>
@@ -2619,6 +3031,7 @@ export default function Page() {
                     {currentPrintBill.products.map((p, idx) => (
                       <tr key={idx} className="hover:bg-amber-50/20 text-slate-800">
                         <td className="p-2 font-bold text-left">{p.productName}</td>
+                        <td className="p-2 text-center font-medium whitespace-nowrap">{p.size || "-"}</td>
                         <td className="p-2 text-center font-medium whitespace-nowrap">{p.quality}</td>
                         <td className="p-2 text-center font-mono">{p.weight}</td>
                         <td className="p-2 text-center font-mono">{p.labourCost}</td>
@@ -2702,7 +3115,7 @@ export default function Page() {
                   </div>
                   {currentPrintBill.discountAmount > 0 && (
                     <div className="flex justify-between py-0.5 border-b border-slate-200 text-emerald-700 font-bold">
-                      <span>Discount ({currentPrintBill.discountPercent}%):</span>
+                      <span>Discount (₹):</span>
                       <strong className="font-mono">- ₹ {currentPrintBill.discountAmount.toLocaleString("en-IN")}</strong>
                     </div>
                   )}
@@ -2800,9 +3213,10 @@ export default function Page() {
               {/* Customer Box */}
               <div className="bg-white border border-[#ebdcc9] rounded-2xl p-4 shadow-2xs">
                 <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2">Customer Info</h4>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
                   <div>Name: <strong className="text-slate-900">{viewingOrderDetails.customerName}</strong></div>
                   <div>Phone: <strong className="font-mono text-slate-900">{viewingOrderDetails.phone}</strong></div>
+                  <div>Delivery Date: <strong className="text-amber-800 font-bold">{viewingOrderDetails.deliveryDate || "-"}</strong></div>
                   <div>Remarks: <span className="text-slate-600">{viewingOrderDetails.details || "-"}</span></div>
                 </div>
               </div>
@@ -2901,6 +3315,7 @@ export default function Page() {
                     <thead>
                       <tr className="bg-slate-100 text-slate-700 font-bold">
                         <th className="p-2 text-left">Item</th>
+                        <th className="p-2 text-center">Size</th>
                         <th className="p-2 text-center">Quality</th>
                         <th className="p-2 text-right">Net Wt</th>
                         <th className="p-2 text-right">Labour</th>
@@ -2913,6 +3328,7 @@ export default function Page() {
                       {viewingOrderDetails.products.map((p, idx) => (
                         <tr key={idx}>
                           <td className="p-2 font-bold">{p.productName}</td>
+                          <td className="p-2 text-center font-medium">{p.size || "-"}</td>
                           <td className="p-2 text-center">{p.quality}</td>
                           <td className="p-2 text-right font-mono">{p.weight}g</td>
                           <td className="p-2 text-right font-mono">{p.labourCost}</td>
@@ -3373,6 +3789,194 @@ export default function Page() {
                 </button>
               </div>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* ======================================================== */}
+      {/* UPLOAD NEW DESIGN MODAL (7 CATEGORIES)                   */}
+      {/* ======================================================== */}
+      {isUploadDesignModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-xs p-3 overflow-y-auto">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-2xl border-2 border-[#ebdcc9] space-y-4 my-6">
+            {/* Modal Header */}
+            <div className="flex items-center justify-between pb-3 border-b border-[#ebdcc9]">
+              <div className="flex items-center gap-2.5">
+                <div className="h-8 w-8 rounded-xl bg-[#faedd8] text-[#9b631d] flex items-center justify-center font-bold">
+                  <Sparkles className="h-4 w-4" />
+                </div>
+                <div>
+                  <h3 className="text-base font-black text-slate-900">
+                    Upload New Jewellery Design
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Add item to the catalog for quick customer reference.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsUploadDesignModalOpen(false);
+                  setUploadDesignFile(null);
+                  setUploadDesignPreviewUrl("");
+                }}
+                className="p-1.5 text-slate-400 hover:bg-slate-100 rounded-lg cursor-pointer"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveNewCatalogDesign} className="space-y-4">
+              {/* Category Selector (7 Options) */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Select Category <span className="text-rose-500">*</span>
+                </label>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  {[
+                    "Ring",
+                    "Locket / Mangalsutra",
+                    "Chain",
+                    "Payal",
+                    "Chutki",
+                    "Tops",
+                    "Kadda",
+                  ].map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => setUploadCategory(cat as DesignCategory)}
+                      className={`py-2 px-2.5 rounded-xl text-xs font-bold text-center border transition cursor-pointer truncate ${
+                        uploadCategory === cat
+                          ? "bg-[#faedd8] border-[#dfa742] text-[#875518] shadow-2xs"
+                          : "bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100"
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Design Name */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Design Title / Name <span className="text-rose-500">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={uploadDesignName}
+                  onChange={(e) => setUploadDesignName(e.target.value)}
+                  placeholder={`e.g. Royal Kundan ${uploadCategory}`}
+                  className="w-full px-3 py-2 text-xs font-medium bg-white border border-[#ded0bf] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#ba7c2b]"
+                  required
+                />
+              </div>
+
+              {/* Estimated Weight & Notes */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Estimated Weight (optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={uploadWeightEstimate}
+                    onChange={(e) => setUploadWeightEstimate(e.target.value)}
+                    placeholder="e.g. 10g - 12g"
+                    className="w-full px-3 py-2 text-xs font-medium bg-white border border-[#ded0bf] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#ba7c2b]"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    Remarks / Notes
+                  </label>
+                  <input
+                    type="text"
+                    value={uploadNotes}
+                    onChange={(e) => setUploadNotes(e.target.value)}
+                    placeholder="e.g. Hallmark 916, Antique finish"
+                    className="w-full px-3 py-2 text-xs font-medium bg-white border border-[#ded0bf] rounded-xl focus:outline-none focus:ring-2 focus:ring-[#ba7c2b]"
+                  />
+                </div>
+              </div>
+
+              {/* Image Upload Box */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Design Photo <span className="text-rose-500">*</span>
+                </label>
+
+                {uploadDesignPreviewUrl ? (
+                  <div className="relative rounded-2xl overflow-hidden border border-[#ebdcc9] bg-slate-50">
+                    <img
+                      src={uploadDesignPreviewUrl}
+                      alt="Preview"
+                      className="w-full h-44 object-contain"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUploadDesignFile(null);
+                        setUploadDesignPreviewUrl("");
+                      }}
+                      className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-white hover:bg-black/80 transition cursor-pointer"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+                ) : (
+                  <label className="flex flex-col items-center justify-center gap-2 p-5 rounded-2xl border-2 border-dashed border-[#ded0bf] hover:border-[#ba7c2b] bg-[#fffdfa] cursor-pointer transition">
+                    <Camera className="h-7 w-7 text-[#9b631d]" />
+                    <div className="text-center">
+                      <p className="text-xs font-bold text-slate-800">
+                        Click to take Photo or Browse Gallery
+                      </p>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Supports JPEG, PNG, WebP
+                      </p>
+                    </div>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) {
+                          setUploadDesignFile(file);
+                          setUploadDesignPreviewUrl(URL.createObjectURL(file));
+                        }
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
+
+              {/* Modal Actions */}
+              <div className="pt-2 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsUploadDesignModalOpen(false);
+                    setUploadDesignFile(null);
+                    setUploadDesignPreviewUrl("");
+                  }}
+                  className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingDesign || (!uploadDesignFile && !uploadDesignPreviewUrl)}
+                  className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-[#945f1d] via-[#a87028] to-[#b88034] text-white text-xs font-bold shadow-md transition disabled:opacity-50 cursor-pointer"
+                >
+                  {isSubmittingDesign ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
+                  <span>{isSubmittingDesign ? "Saving..." : "Save to Catalog"}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

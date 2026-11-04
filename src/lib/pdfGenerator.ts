@@ -142,8 +142,11 @@ export async function createOrderPdfBlob(bill: OrderRecord, isFinal: boolean): P
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
   doc.setTextColor(100, 116, 139);
-  if (bill.details) {
-    doc.text(`Details / Remarks: ${bill.details}`, margin + 5, customerY + 15.5);
+  const infoParts: string[] = [];
+  if (bill.deliveryDate) infoParts.push(`Delivery: ${bill.deliveryDate}`);
+  if (bill.details) infoParts.push(`Details: ${bill.details}`);
+  if (infoParts.length > 0) {
+    doc.text(infoParts.join("  |  "), margin + 5, customerY + 15.5);
   }
   if (bill.whatsappNo && bill.whatsappNo !== bill.phone) {
     doc.text(`WhatsApp: ${bill.whatsappNo}`, pageWidth - margin - 5, customerY + 15.5, { align: "right" });
@@ -153,6 +156,7 @@ export async function createOrderPdfBlob(bill: OrderRecord, isFinal: boolean): P
   const productRows = bill.products.map((p) => {
     return [
       p.productName,
+      p.size || "-",
       p.quality,
       `${p.weight} g`,
       `${p.labourCost || 0} g`,
@@ -165,7 +169,7 @@ export async function createOrderPdfBlob(bill: OrderRecord, isFinal: boolean): P
 
   autoTable(doc, {
     startY: 62,
-    head: [["Item Description", "Quality", "Weight", "Labour", "Total Gold", "Rate", "Design", "Amount"]],
+    head: [["Item Description", "Size", "Quality", "Weight", "Labour", "Total Gold", "Rate", "Design", "Amount"]],
     body: productRows,
     theme: "grid",
     headStyles: {
@@ -188,14 +192,15 @@ export async function createOrderPdfBlob(bill: OrderRecord, isFinal: boolean): P
       fillColor: [254, 252, 247],
     },
     columnStyles: {
-      0: { fontStyle: "bold", cellWidth: 40 },
-      1: { halign: "center", cellWidth: 26 },
-      2: { halign: "right", cellWidth: 16 },
-      3: { halign: "right", cellWidth: 16 },
-      4: { halign: "right", fontStyle: "bold", cellWidth: 18 },
-      5: { halign: "right", cellWidth: 22 },
-      6: { halign: "center", fontStyle: "italic", cellWidth: 20 },
-      7: { halign: "right", fontStyle: "bold", cellWidth: 28 },
+      0: { fontStyle: "bold", cellWidth: 36 },
+      1: { halign: "center", cellWidth: 16 },
+      2: { halign: "center", cellWidth: 22 },
+      3: { halign: "right", cellWidth: 15 },
+      4: { halign: "right", cellWidth: 15 },
+      5: { halign: "right", fontStyle: "bold", cellWidth: 17 },
+      6: { halign: "right", cellWidth: 20 },
+      7: { halign: "center", fontStyle: "italic", cellWidth: 19 },
+      8: { halign: "right", fontStyle: "bold", cellWidth: 26 },
     },
     margin: { left: margin, right: margin },
   });
@@ -264,11 +269,11 @@ export async function createOrderPdfBlob(bill: OrderRecord, isFinal: boolean): P
   doc.setTextColor(15, 23, 42);
   doc.text(`Rs. ${bill.totalAmount.toLocaleString("en-IN")}`, pageWidth - margin - 4, boxTextY, { align: "right" });
 
-  if (bill.discountPercent > 0) {
+  if (bill.discountAmount > 0) {
     boxTextY += 5;
     doc.setFont("helvetica", "normal");
     doc.setTextColor(5, 150, 105);
-    doc.text(`Discount (${bill.discountPercent}%):`, summaryX + 4, boxTextY);
+    doc.text("Discount (Rs.):", summaryX + 4, boxTextY);
     doc.setFont("helvetica", "bold");
     doc.text(`- Rs. ${bill.discountAmount.toLocaleString("en-IN")}`, pageWidth - margin - 4, boxTextY, { align: "right" });
   }

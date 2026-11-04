@@ -528,5 +528,34 @@
       "status": "DELIVERED",
       "deliveredDate": "29 Oct 2026"
     }
+  ],
+  "catalogDesigns": [
+    {
+      "id": "design-1",
+      "category": "Ring",
+      "name": "Classic Solitaire Ring 22K",
+      "imageUrl": "/api/uploads/1793522831534_179352282288567413016463123845.jpg",
+      "weightEstimate": "4.5g - 6g",
+      "notes": "Hallmark 916 BIS with solitaire prongs",
+      "uploadedAt": "04 Nov 2026"
+    },
+    {
+      "id": "design-2",
+      "category": "Locket / Mangalsutra",
+      "name": "Traditional Floral Mangalsutra",
+      "imageUrl": "/api/uploads/1793522845204_75983.jpg",
+      "weightEstimate": "12g - 15g",
+      "notes": "Pure 22K gold with black beads string",
+      "uploadedAt": "04 Nov 2026"
+    },
+    {
+      "id": "design-3",
+      "category": "Chain",
+      "name": "Royal Dubai Rope Chain",
+      "imageUrl": "/api/uploads/1793441536662_IMG-20261028-WA0007.jpg",
+      "weightEstimate": "18g - 25g",
+      "notes": "Solid durable link chain for daily wear",
+      "uploadedAt": "04 Nov 2026"
+    }
   ]
 }

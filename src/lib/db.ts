@@ -11,6 +11,7 @@ export interface PaymentEntry {
 
 export interface ProductDetail {
   productName: string;
+  size?: string;
   weight: number;
   quality: string;
   labourCost: number;
@@ -31,6 +32,25 @@ export interface DesignAttachment {
   uploadedAt?: string;
 }
 
+export type DesignCategory =
+  | "Ring"
+  | "Locket / Mangalsutra"
+  | "Chain"
+  | "Payal"
+  | "Chutki"
+  | "Tops"
+  | "Kadda";
+
+export interface DesignCatalogItem {
+  id: string;
+  category: DesignCategory;
+  name: string;
+  imageUrl: string;
+  weightEstimate?: string;
+  notes?: string;
+  uploadedAt: string;
+}
+
 export interface OrderRecord {
   id: string;
   orderNo: string;
@@ -40,13 +60,14 @@ export interface OrderRecord {
   phone: string;
   whatsappNo: string;
   details: string;
+  deliveryDate?: string;
   // Products
   products: ProductDetail[];
   // Order Design / Reference Attachments (Kept permanently in database history)
   designAttachments?: DesignAttachment[];
   // Financials
   totalAmount: number;
-  discountPercent: number;
+  discountPercent?: number;
   discountAmount: number;
   totalAfterDiscount: number;
   advanceAmount: number;
@@ -62,6 +83,7 @@ export interface OrderRecord {
 
 interface DatabaseSchema {
   orders: OrderRecord[];
+  catalogDesigns?: DesignCatalogItem[];
 }
 
 const dataDir = path.join(process.cwd(), "data");
@@ -247,6 +269,40 @@ export const db = {
     }
 
     return Array.from(map.values());
+  },
+
+  getCatalogDesigns(): DesignCatalogItem[] {
+    const data = readDb();
+    return data.catalogDesigns || [];
+  },
+
+  saveCatalogDesign(item: Omit<DesignCatalogItem, "id" | "uploadedAt">): DesignCatalogItem {
+    const data = readDb();
+    if (!data.catalogDesigns) data.catalogDesigns = [];
+    const newItem: DesignCatalogItem = {
+      ...item,
+      id: `design-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      uploadedAt: new Date().toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      }),
+    };
+    data.catalogDesigns.unshift(newItem);
+    writeDb(data);
+    return newItem;
+  },
+
+  deleteCatalogDesign(id: string): boolean {
+    const data = readDb();
+    if (!data.catalogDesigns) return false;
+    const initialLen = data.catalogDesigns.length;
+    data.catalogDesigns = data.catalogDesigns.filter((d) => d.id !== id);
+    if (data.catalogDesigns.length !== initialLen) {
+      writeDb(data);
+      return true;
+    }
+    return false;
   },
 };
 
