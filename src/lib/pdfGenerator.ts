@@ -159,8 +159,8 @@ export async function createOrderPdfBlob(bill: OrderRecord, isFinal: boolean): P
       p.size || "-",
       p.quality,
       `${p.weight} g`,
-      `${p.labourCost || 0} g`,
-      `${p.totalGold} g`,
+      `${p.labourCost || 0}%`,
+      `${Number(p.totalGold).toFixed(3)} g`,
       `Rs. ${p.rate.toLocaleString("en-IN")}`,
       p.designImage ? "Photo on File" : "-",
       `Rs. ${p.amount.toLocaleString("en-IN")}`,
@@ -169,7 +169,7 @@ export async function createOrderPdfBlob(bill: OrderRecord, isFinal: boolean): P
 
   autoTable(doc, {
     startY: 62,
-    head: [["Item Description", "Size", "Quality", "Weight", "Labour", "Total Gold", "Rate", "Design", "Amount"]],
+    head: [["Item Description", "Size", "Quality", "Weight", "Labour (%)", "Total Gold", "Rate", "Design", "Amount"]],
     body: productRows,
     theme: "grid",
     headStyles: {

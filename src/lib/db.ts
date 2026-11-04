@@ -14,7 +14,8 @@ export interface ProductDetail {
   size?: string;
   weight: number;
   quality: string;
-  labourCost: number;
+  labourCost: number; // Labour percentage (%)
+  labourGold?: number; // Labour gold in grams (Weight * LabourCost / 100)
   totalGold: number;
   rate: number;
   amount: number;
@@ -118,7 +119,25 @@ function writeDb(data: DatabaseSchema) {
 export const db = {
   getOrders(): OrderRecord[] {
     const data = readDb();
-    return data.orders.sort((a, b) => (b.id > a.id ? 1 : -1));
+    let hasChanges = false;
+    const normalized = data.orders.map((o) => {
+      // If remaining balance is cleared (0 or less), order is fully paid and delivered
+      if (o.balanceAmount <= 0 && o.status !== "DELIVERED") {
+        hasChanges = true;
+        return {
+          ...o,
+          balanceAmount: 0,
+          status: "DELIVERED" as const,
+          deliveredDate: o.deliveredDate || o.date,
+        };
+      }
+      return o;
+    });
+    if (hasChanges) {
+      data.orders = normalized;
+      writeDb(data);
+    }
+    return normalized.sort((a, b) => (b.id > a.id ? 1 : -1));
   },
 
   getOrderById(id: string): OrderRecord | undefined {
@@ -128,6 +147,11 @@ export const db = {
 
   saveOrder(order: OrderRecord): OrderRecord {
     const data = readDb();
+    if (order.balanceAmount <= 0) {
+      order.status = "DELIVERED";
+      order.balanceAmount = 0;
+      if (!order.deliveredDate) order.deliveredDate = order.date;
+    }
     const index = data.orders.findIndex((o) => o.id === order.id);
     if (index >= 0) {
       data.orders[index] = order;
@@ -186,9 +210,12 @@ export const db = {
     order.totalPaid = order.payments.reduce((sum, p) => sum + p.amount, 0);
     order.balanceAmount = Math.max(0, order.totalAfterDiscount - order.totalPaid);
 
-    // Update status if fully paid and not delivered yet
-    if (order.balanceAmount === 0 && order.status === "PENDING") {
-      order.status = "CLEARED";
+    // If fully paid, mark as DELIVERED so it immediately moves to Completed Bills
+    if (order.balanceAmount === 0) {
+      order.status = "DELIVERED";
+      if (!order.deliveredDate) {
+        order.deliveredDate = formattedDate;
+      }
     }
 
     writeDb(data);

@@ -110,7 +110,8 @@
           "notes": ""
         }
       ],
-      "status": "CLEARED"
+      "status": "DELIVERED",
+      "deliveredDate": "1 Nov 2026, 02:07 pm"
     },
     {
       "id": "RJ-1793441566103",

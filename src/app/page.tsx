@@ -648,15 +648,19 @@ export default function Page() {
     setProducts(products.filter((p) => p.id !== id));
   };
 
-  // Product row calculation: Total Gold = weight + labour cost
+  // Product row calculation:
+  // Labour Gold = Weight × (Labour Cost % / 100)
+  // Total Gold = Weight + Labour Gold
+  // Total Amount = Total Gold × Gold Rate
   const getProductCalculations = (p: ProductFormItem) => {
     const w = Number(p.weight) || 0;
-    const l = Number(p.labourCost) || 0;
+    const l = Number(p.labourCost) || 0; // Labour percentage (%)
     const r = Number(p.rate) || 0;
 
-    const totalGold = Math.round((w + l) * 1000) / 1000;
+    const labourGold = Math.round(w * (l / 100) * 1000) / 1000;
+    const totalGold = Math.round((w + labourGold) * 1000) / 1000;
     const amount = Math.round(totalGold * r);
-    return { totalGold, amount };
+    return { labourGold, totalGold, amount };
   };
 
   // Grand Totals Calculation (Direct Rupee Discount)
@@ -744,6 +748,7 @@ export default function Page() {
         weight: Number(p.weight) || 0,
         quality: p.quality,
         labourCost: Number(p.labourCost) || 0,
+        labourGold: calc.labourGold,
         totalGold: calc.totalGold,
         rate: Number(p.rate) || 0,
         amount: calc.amount,
@@ -1175,8 +1180,10 @@ export default function Page() {
   };
 
   // Filtered views
-  const activeOrders = orders.filter((o) => o.status !== "DELIVERED");
-  const completedBills = orders.filter((o) => o.status === "DELIVERED");
+  // Active Bookings: Only orders where payment balance is still pending (> 0) and not delivered
+  const activeOrders = orders.filter((o) => o.balanceAmount > 0 && o.status !== "DELIVERED");
+  // Completed Bills: Orders where payment is 100% cleared (balance <= 0) or marked DELIVERED
+  const completedBills = orders.filter((o) => o.balanceAmount <= 0 || o.status === "DELIVERED");
 
   // Distinct customers directory
   const customersDirectory = React.useMemo(() => {
@@ -1684,7 +1691,7 @@ export default function Page() {
                           <th className="p-2.5 text-center w-20">Weight *</th>
                           <th className="p-2.5 text-center w-20">Size</th>
                           <th className="p-2.5 text-center w-36">Quality</th>
-                          <th className="p-2.5 text-center w-24">Labour Cost</th>
+                          <th className="p-2.5 text-center w-24">Labour (%)</th>
                           <th className="p-2.5 text-center w-24">Total Gold</th>
                           <th className="p-2.5 text-center w-28">Rate *</th>
                           <th className="p-2.5 text-center w-28">Total Amount</th>
@@ -1754,7 +1761,7 @@ export default function Page() {
                                 </select>
                               </td>
 
-                              {/* Labour Cost */}
+                              {/* Labour Cost (%) */}
                               <td className="p-2">
                                 <input
                                   type="number"
@@ -1763,7 +1770,7 @@ export default function Page() {
                                   onChange={(e) =>
                                     handleUpdateProduct(idx, "labourCost", e.target.value === "" ? "" : Number(e.target.value))
                                   }
-                                  placeholder="0"
+                                  placeholder="0 %"
                                   className="w-full px-2 py-1.5 text-center font-mono bg-slate-50/70 border border-[#ded0bf] rounded-lg text-xs focus:bg-white focus:outline-none focus:ring-1 focus:ring-[#ba7c2b]"
                                 />
                               </td>
@@ -1771,8 +1778,13 @@ export default function Page() {
                               {/* Total Gold (Highlighted Soft Yellow Pill) */}
                               <td className="p-2 text-center">
                                 <span className="inline-block w-full px-2 py-1.5 bg-[#fef7e7] border border-[#fae5b9] rounded-lg text-[#784f18] font-mono font-black text-xs">
-                                  {calc.totalGold}
+                                  {calc.totalGold > 0 ? calc.totalGold.toFixed(3) : "0.000"}
                                 </span>
+                                {calc.labourGold > 0 && (
+                                  <span className="block text-[10px] text-[#9b631d] font-semibold mt-0.5">
+                                    +{calc.labourGold.toFixed(3)}g
+                                  </span>
+                                )}
                               </td>
 
                               {/* Rate */}
@@ -3020,7 +3032,7 @@ export default function Page() {
                       <th className="p-2">Size</th>
                       <th className="p-2">Quality</th>
                       <th className="p-2">Weight</th>
-                      <th className="p-2">Labour</th>
+                      <th className="p-2">Labour (%)</th>
                       <th className="p-2">Total Gold</th>
                       <th className="p-2">Rate</th>
                       <th className="p-2 no-print-column">Product</th>
@@ -3033,9 +3045,9 @@ export default function Page() {
                         <td className="p-2 font-bold text-left">{p.productName}</td>
                         <td className="p-2 text-center font-medium whitespace-nowrap">{p.size || "-"}</td>
                         <td className="p-2 text-center font-medium whitespace-nowrap">{p.quality}</td>
-                        <td className="p-2 text-center font-mono">{p.weight}</td>
-                        <td className="p-2 text-center font-mono">{p.labourCost}</td>
-                        <td className="p-2 text-center font-mono font-bold text-amber-950">{p.totalGold}</td>
+                        <td className="p-2 text-center font-mono">{p.weight}g</td>
+                        <td className="p-2 text-center font-mono">{p.labourCost || 0}%</td>
+                        <td className="p-2 text-center font-mono font-bold text-amber-950">{Number(p.totalGold).toFixed(3)}g</td>
                         <td className="p-2 text-center font-mono whitespace-nowrap">₹ {p.rate.toLocaleString("en-IN")}</td>
                         {/* Product Column with Eye View Button (Hidden in Print Mode) */}
                         <td className="p-2 text-center no-print-column">
@@ -3318,7 +3330,7 @@ export default function Page() {
                         <th className="p-2 text-center">Size</th>
                         <th className="p-2 text-center">Quality</th>
                         <th className="p-2 text-right">Net Wt</th>
-                        <th className="p-2 text-right">Labour</th>
+                        <th className="p-2 text-right">Labour (%)</th>
                         <th className="p-2 text-right">Gold Wt</th>
                         <th className="p-2 text-right">Rate</th>
                         <th className="p-2 text-right">Amount</th>
@@ -3331,8 +3343,8 @@ export default function Page() {
                           <td className="p-2 text-center font-medium">{p.size || "-"}</td>
                           <td className="p-2 text-center">{p.quality}</td>
                           <td className="p-2 text-right font-mono">{p.weight}g</td>
-                          <td className="p-2 text-right font-mono">{p.labourCost}</td>
-                          <td className="p-2 text-right font-mono font-bold">{p.totalGold}g</td>
+                          <td className="p-2 text-right font-mono">{p.labourCost || 0}%</td>
+                          <td className="p-2 text-right font-mono font-bold">{Number(p.totalGold).toFixed(3)}g</td>
                           <td className="p-2 text-right font-mono">₹{p.rate.toLocaleString("en-IN")}</td>
                           <td className="p-2 text-right font-mono font-bold">₹{p.amount.toLocaleString("en-IN")}</td>
                         </tr>
