@@ -8,7 +8,7 @@ export async function POST(
   try {
     const { id } = await params;
     const body = await req.json();
-    const updated = db.addPayment(id, {
+    const updated = await db.addPayment(id, {
       amount: body.amount,
       paymentType: body.paymentType || "Cash",
       notes: body.notes || "",

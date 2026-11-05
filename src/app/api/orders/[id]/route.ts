@@ -7,7 +7,7 @@ export async function GET(
 ) {
   try {
     const { id } = await params;
-    const order = db.getOrderById(id);
+    const order = await db.getOrderById(id);
     if (!order) {
       return NextResponse.json({ success: false, error: "Order not found" }, { status: 404 });
     }
@@ -25,7 +25,7 @@ export async function PUT(
     const { id } = await params;
     const body = await req.json();
     body.id = id;
-    const updated = db.saveOrder(body);
+    const updated = await db.saveOrder(body);
     return NextResponse.json({ success: true, order: updated });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -38,7 +38,7 @@ export async function DELETE(
 ) {
   try {
     const { id } = await params;
-    const deleted = db.deleteOrder(id);
+    const deleted = await db.deleteOrder(id);
     return NextResponse.json({ success: deleted });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

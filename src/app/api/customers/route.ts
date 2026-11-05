@@ -9,11 +9,11 @@ export async function GET(req: Request) {
     const query = searchParams.get("query") || phone || name;
 
     if (query) {
-      const history = db.getCustomerHistory(query);
+      const history = await db.getCustomerHistory(query);
       return NextResponse.json({ success: true, history });
     }
 
-    const customers = db.getCustomersList();
+    const customers = await db.getCustomersList();
     return NextResponse.json({ success: true, customers });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

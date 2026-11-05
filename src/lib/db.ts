@@ -1,5 +1,6 @@
 import fs from "fs";
 import path from "path";
+import { isPostgresConfigured, postgresDb } from "./postgres";
 
 export interface PaymentEntry {
   id: string;
@@ -117,7 +118,15 @@ function writeDb(data: DatabaseSchema) {
 }
 
 export const db = {
-  getOrders(): OrderRecord[] {
+  async getOrders(): Promise<OrderRecord[]> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.getOrders();
+      } catch (err) {
+        console.error("[PostgreSQL] Error in getOrders, falling back to local storage:", err);
+      }
+    }
+
     const data = readDb();
     let hasChanges = false;
     const normalized = data.orders.map((o) => {
@@ -140,12 +149,27 @@ export const db = {
     return normalized.sort((a, b) => (b.id > a.id ? 1 : -1));
   },
 
-  getOrderById(id: string): OrderRecord | undefined {
-    const orders = this.getOrders();
+  async getOrderById(id: string): Promise<OrderRecord | undefined> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.getOrderById(id);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in getOrderById, falling back to local storage:", err);
+      }
+    }
+    const orders = await this.getOrders();
     return orders.find((o) => o.id === id);
   },
 
-  saveOrder(order: OrderRecord): OrderRecord {
+  async saveOrder(order: OrderRecord): Promise<OrderRecord> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.saveOrder(order);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in saveOrder, falling back to local storage:", err);
+      }
+    }
+
     const data = readDb();
     if (order.balanceAmount <= 0) {
       order.status = "DELIVERED";
@@ -162,7 +186,18 @@ export const db = {
     return order;
   },
 
-  addPayment(orderId: string, payment: Omit<PaymentEntry, "id" | "date">): OrderRecord | null {
+  async addPayment(
+    orderId: string,
+    payment: Omit<PaymentEntry, "id" | "date">
+  ): Promise<OrderRecord | null> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.addPayment(orderId, payment);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in addPayment, falling back to local storage:", err);
+      }
+    }
+
     const data = readDb();
     const order = data.orders.find((o) => o.id === orderId);
     if (!order) return null;
@@ -222,7 +257,15 @@ export const db = {
     return order;
   },
 
-  deliverOrder(orderId: string): OrderRecord | null {
+  async deliverOrder(orderId: string): Promise<OrderRecord | null> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.deliverOrder(orderId);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in deliverOrder, falling back to local storage:", err);
+      }
+    }
+
     const data = readDb();
     const order = data.orders.find((o) => o.id === orderId);
     if (!order) return null;
@@ -238,7 +281,15 @@ export const db = {
     return order;
   },
 
-  deleteOrder(id: string): boolean {
+  async deleteOrder(id: string): Promise<boolean> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.deleteOrder(id);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in deleteOrder, falling back to local storage:", err);
+      }
+    }
+
     const data = readDb();
     const initialLen = data.orders.length;
     data.orders = data.orders.filter((o) => o.id !== id);
@@ -249,32 +300,39 @@ export const db = {
     return false;
   },
 
-  getCustomerHistory(query: string) {
+  async getCustomerHistory(query: string): Promise<OrderRecord[]> {
     const cleanPhone = query.replace(/[^0-9]/g, "");
     const cleanName = query.trim().toLowerCase();
     if (!query || query.trim().length < 2) return [];
 
-    const orders = this.getOrders();
+    const orders = await this.getOrders();
     return orders.filter((o) => {
       const orderPhone = o.phone.replace(/[^0-9]/g, "");
       const orderName = o.customerName.toLowerCase().trim();
       const matchPhone = cleanPhone.length >= 3 && orderPhone.includes(cleanPhone);
-      const matchName = cleanName.length >= 2 && (orderName === cleanName || orderName.includes(cleanName) || cleanName.includes(orderName));
+      const matchName =
+        cleanName.length >= 2 &&
+        (orderName === cleanName ||
+          orderName.includes(cleanName) ||
+          cleanName.includes(orderName));
       return matchPhone || matchName;
     });
   },
 
-  getCustomersList() {
-    const orders = this.getOrders();
-    const map = new Map<string, {
-      name: string;
-      phone: string;
-      whatsappNo: string;
-      details: string;
-      totalPurchases: number;
-      totalSpent: number;
-      lastVisit: string;
-    }>();
+  async getCustomersList() {
+    const orders = await this.getOrders();
+    const map = new Map<
+      string,
+      {
+        name: string;
+        phone: string;
+        whatsappNo: string;
+        details: string;
+        totalPurchases: number;
+        totalSpent: number;
+        lastVisit: string;
+      }
+    >();
 
     for (const o of orders) {
       const key = o.phone.replace(/[^0-9]/g, "") || o.customerName;
@@ -298,12 +356,30 @@ export const db = {
     return Array.from(map.values());
   },
 
-  getCatalogDesigns(): DesignCatalogItem[] {
+  async getCatalogDesigns(): Promise<DesignCatalogItem[]> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.getCatalogDesigns();
+      } catch (err) {
+        console.error("[PostgreSQL] Error in getCatalogDesigns, falling back to local storage:", err);
+      }
+    }
+
     const data = readDb();
     return data.catalogDesigns || [];
   },
 
-  saveCatalogDesign(item: Omit<DesignCatalogItem, "id" | "uploadedAt">): DesignCatalogItem {
+  async saveCatalogDesign(
+    item: Omit<DesignCatalogItem, "id" | "uploadedAt">
+  ): Promise<DesignCatalogItem> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.saveCatalogDesign(item);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in saveCatalogDesign, falling back to local storage:", err);
+      }
+    }
+
     const data = readDb();
     if (!data.catalogDesigns) data.catalogDesigns = [];
     const newItem: DesignCatalogItem = {
@@ -320,7 +396,15 @@ export const db = {
     return newItem;
   },
 
-  deleteCatalogDesign(id: string): boolean {
+  async deleteCatalogDesign(id: string): Promise<boolean> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.deleteCatalogDesign(id);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in deleteCatalogDesign, falling back to local storage:", err);
+      }
+    }
+
     const data = readDb();
     if (!data.catalogDesigns) return false;
     const initialLen = data.catalogDesigns.length;
@@ -332,4 +416,3 @@ export const db = {
     return false;
   },
 };
-

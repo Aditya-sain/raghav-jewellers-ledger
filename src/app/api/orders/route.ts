@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 
 export async function GET() {
   try {
-    const orders = db.getOrders();
+    const orders = await db.getOrders();
     return NextResponse.json({ success: true, orders });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -27,7 +27,7 @@ export async function POST(req: Request) {
       );
     }
 
-    const saved = db.saveOrder(body);
+    const saved = await db.saveOrder(body);
     return NextResponse.json({ success: true, order: saved });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });

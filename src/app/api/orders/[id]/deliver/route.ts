@@ -7,7 +7,7 @@ export async function POST(
 ) {
   try {
     const { id } = await params;
-    const delivered = db.deliverOrder(id);
+    const delivered = await db.deliverOrder(id);
 
     if (!delivered) {
       return NextResponse.json({ success: false, error: "Order not found" }, { status: 404 });

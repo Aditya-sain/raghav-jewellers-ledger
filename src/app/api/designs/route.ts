@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 
 export async function GET() {
   try {
-    const designs = db.getCatalogDesigns();
+    const designs = await db.getCatalogDesigns();
     return NextResponse.json({ success: true, designs });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
@@ -19,7 +19,7 @@ export async function POST(req: Request) {
         { status: 400 }
       );
     }
-    const saved = db.saveCatalogDesign({
+    const saved = await db.saveCatalogDesign({
       category: body.category,
       name: body.name || `${body.category} Design`,
       imageUrl: body.imageUrl,
@@ -39,7 +39,7 @@ export async function DELETE(req: Request) {
     if (!id) {
       return NextResponse.json({ success: false, error: "Design ID is required" }, { status: 400 });
     }
-    const deleted = db.deleteCatalogDesign(id);
+    const deleted = await db.deleteCatalogDesign(id);
     return NextResponse.json({ success: deleted });
   } catch (error: any) {
     return NextResponse.json({ success: false, error: error.message }, { status: 500 });
