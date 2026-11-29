@@ -43,9 +43,14 @@ import {
   Pencil,
   ChevronDown,
   ShoppingBag,
+  Shield,
+  LogOut,
 } from "lucide-react";
 import { OrderRecord, PaymentEntry, DesignAttachment, DesignCatalogItem, DesignCategory } from "@/lib/db";
 import { createOrderPdfBlob, generateLuxuryElementPdf } from "@/lib/pdfGenerator";
+import AuthScreen from "@/components/AuthScreen";
+import AdminPanel from "@/components/AdminPanel";
+import { SafeUser } from "@/lib/auth";
 
 interface ProductFormItem {
   id: string;
@@ -241,12 +246,126 @@ function LuxuryEmblemLogo() {
 }
 
 export default function Page() {
+  // Authentication & Single-Session State
+  const [currentUser, setCurrentUser] = useState<SafeUser | null>(null);
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [supersededMessage, setSupersededMessage] = useState<string | null>(null);
+
   // Navigation State
   const [activeTab, setActiveTab] = useState<
-    "billing" | "active_orders" | "completed_bills" | "customers" | "designs" | "dashboard" | "reports"
+    "billing" | "active_orders" | "completed_bills" | "customers" | "designs" | "dashboard" | "reports" | "admin"
   >("billing");
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [globalSearch, setGlobalSearch] = useState("");
+
+  const authFetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    const token = sessionToken || (typeof window !== "undefined" ? localStorage.getItem("rj_session_token") : null);
+    const headers = new Headers(init?.headers);
+    if (token && !headers.has("Authorization")) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+    const res = await fetch(input, { ...init, headers });
+    if (res.status === 401) {
+      try {
+        const cloned = res.clone();
+        const data = await cloned.json();
+        if (data.code === "SESSION_SUPERSEDED") {
+          localStorage.removeItem("rj_session_token");
+          localStorage.removeItem("rj_user");
+          setCurrentUser(null);
+          setSessionToken(null);
+          setSupersededMessage(
+            "Aapka account kisi dusre system ya browser par login ho gaya hai. Yahan se automatic logout kiya gaya hai."
+          );
+        }
+      } catch (e) {}
+    }
+    return res;
+  };
+
+  const handleLogout = async () => {
+    const token = sessionToken || (typeof window !== "undefined" ? localStorage.getItem("rj_session_token") : null);
+    if (token) {
+      try {
+        await fetch("/api/auth/logout", {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        });
+      } catch (e) {}
+    }
+    localStorage.removeItem("rj_session_token");
+    localStorage.removeItem("rj_user");
+    setCurrentUser(null);
+    setSessionToken(null);
+    setSupersededMessage(null);
+    setActiveTab("billing");
+  };
+
+  // Check stored auth on initial mount
+  useEffect(() => {
+    const storedToken = localStorage.getItem("rj_session_token");
+    if (!storedToken) {
+      setAuthLoading(false);
+      return;
+    }
+
+    const verifyAuth = async () => {
+      try {
+        const res = await fetch("/api/auth/me", {
+          headers: { Authorization: `Bearer ${storedToken}` },
+        });
+        const data = await res.json();
+        if (data.success && data.user) {
+          setCurrentUser(data.user);
+          setSessionToken(storedToken);
+        } else {
+          localStorage.removeItem("rj_session_token");
+          localStorage.removeItem("rj_user");
+          if (data.code === "SESSION_SUPERSEDED") {
+            setSupersededMessage(
+              "Aapka account kisi dusre system par login ho chuka hai. Yahan se automatic logout kar diya gaya hai."
+            );
+          }
+        }
+      } catch (err) {
+        console.error("Auth check failed:", err);
+      } finally {
+        setAuthLoading(false);
+      }
+    };
+
+    verifyAuth();
+  }, []);
+
+  // Heartbeat pulse for instant single-session enforcement across devices
+  useEffect(() => {
+    if (!sessionToken) return;
+
+    const interval = setInterval(async () => {
+      try {
+        const res = await fetch("/api/auth/me", {
+          headers: { Authorization: `Bearer ${sessionToken}` },
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          if (data.code === "SESSION_SUPERSEDED") {
+            localStorage.removeItem("rj_session_token");
+            localStorage.removeItem("rj_user");
+            setCurrentUser(null);
+            setSessionToken(null);
+            setSupersededMessage(
+              "Aapka account kisi dusre system par login ho chuka hai. Yahan se automatic logout kar diya gaya hai."
+            );
+          }
+        }
+      } catch (e) {
+        // network glitch, ignore
+      }
+    }, 8000);
+
+    return () => clearInterval(interval);
+  }, [sessionToken]);
 
   // WhatsApp Share Modal State
   const [whatsappModalOrder, setWhatsappModalOrder] = useState<{
@@ -431,7 +550,7 @@ export default function Page() {
     const formData = new FormData();
     formData.append("file", processedBlob, file.name);
 
-    const res = await fetch("/api/upload", {
+    const res = await authFetch("/api/upload", {
       method: "POST",
       body: formData,
     });
@@ -536,7 +655,7 @@ export default function Page() {
         designAttachments: [newAttachment, ...(targetOrder.designAttachments || [])],
       };
 
-      const res = await fetch(`/api/orders/${orderId}`, {
+      const res = await authFetch(`/api/orders/${orderId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updatedOrder),
@@ -561,7 +680,7 @@ export default function Page() {
   // Fetch all orders on load
   const loadOrders = async () => {
     try {
-      const res = await fetch("/api/orders");
+      const res = await authFetch("/api/orders");
       const data = await res.json();
       if (data.success) {
         setOrders(data.orders);
@@ -575,7 +694,7 @@ export default function Page() {
 
   const loadCatalogDesigns = async () => {
     try {
-      const res = await fetch("/api/designs");
+      const res = await authFetch("/api/designs");
       const data = await res.json();
       if (data.success && data.designs) {
         setCatalogDesigns(data.designs);
@@ -809,7 +928,7 @@ export default function Page() {
     };
 
     try {
-      const res = await fetch("/api/orders", {
+      const res = await authFetch("/api/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newOrder),
@@ -854,7 +973,7 @@ export default function Page() {
 
     try {
       setIsSubmittingPayment(true);
-      const res = await fetch(`/api/orders/${paymentModalOrder.id}/payment`, {
+      const res = await authFetch(`/api/orders/${paymentModalOrder.id}/payment`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -889,7 +1008,7 @@ export default function Page() {
     if (!confirm("Are you sure you want to mark this order as Delivered and generate the Final Invoice?")) return;
 
     try {
-      const res = await fetch(`/api/orders/${orderId}/deliver`, {
+      const res = await authFetch(`/api/orders/${orderId}/deliver`, {
         method: "POST",
       });
       const data = await res.json();
@@ -910,7 +1029,7 @@ export default function Page() {
   const handleDeleteOrder = async (id: string) => {
     if (!confirm("Are you sure you want to delete this order?")) return;
     try {
-      const res = await fetch(`/api/orders/${id}`, {
+      const res = await authFetch(`/api/orders/${id}`, {
         method: "DELETE",
       });
       const data = await res.json();
@@ -947,7 +1066,7 @@ export default function Page() {
         notes: uploadNotes.trim(),
       };
 
-      const res = await fetch("/api/designs", {
+      const res = await authFetch("/api/designs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
@@ -978,7 +1097,7 @@ export default function Page() {
       return;
     }
     try {
-      const res = await fetch(`/api/designs?id=${encodeURIComponent(id)}`, {
+      const res = await authFetch(`/api/designs?id=${encodeURIComponent(id)}`, {
         method: "DELETE",
       });
       const data = await res.json();
@@ -1232,6 +1351,28 @@ export default function Page() {
   const grandCollectedTotal = orders.reduce((s, o) => s + o.totalPaid, 0);
   const grandOutstandingTotal = orders.reduce((s, o) => s + o.balanceAmount, 0);
 
+  if (authLoading) {
+    return (
+      <div className="min-h-screen bg-[#071328] flex flex-col items-center justify-center text-amber-300 gap-3">
+        <Loader2 className="w-10 h-10 animate-spin text-amber-400" />
+        <p className="text-sm font-serif tracking-widest text-amber-200">RAGHAV JEWELLERS</p>
+      </div>
+    );
+  }
+
+  if (!currentUser || !sessionToken) {
+    return (
+      <AuthScreen
+        supersededMessage={supersededMessage}
+        onLoginSuccess={(user, token) => {
+          setCurrentUser(user);
+          setSessionToken(token);
+          setSupersededMessage(null);
+        }}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen bg-[#fcfaf7] text-slate-800 font-sans flex flex-col md:flex-row antialiased selection:bg-[#dfa742]/20">
       {/* Hidden File Pickers for Bottom Attachment Bar */}
@@ -1432,6 +1573,29 @@ export default function Page() {
               <BarChart3 className="h-4 w-4" />
               <span>Reports</span>
             </button>
+
+            {/* 8. Admin Master Control (Only for Admin) */}
+            {currentUser?.role === "admin" && (
+              <button
+                onClick={() => {
+                  setActiveTab("admin");
+                  setIsMobileMenuOpen(false);
+                }}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition text-left cursor-pointer ${
+                  activeTab === "admin"
+                    ? "bg-gradient-to-r from-[#0d1e3d] to-[#1c3563] text-amber-300 shadow-md border border-amber-500/40"
+                    : "text-slate-700 hover:bg-[#faf4ea] hover:text-[#845214]"
+                }`}
+              >
+                <div className="flex items-center gap-3">
+                  <Shield className="h-4 w-4 text-amber-500" />
+                  <span>Admin Control</span>
+                </div>
+                <span className="text-[10px] px-1.5 py-0.5 rounded-full font-bold bg-amber-500/20 text-[#845214] border border-amber-500/30">
+                  MASTER
+                </span>
+              </button>
+            )}
           </nav>
         </div>
 
@@ -1460,7 +1624,13 @@ export default function Page() {
           {/* Left Title with Gold Icon Badge */}
           <div className="flex items-center gap-3">
             <div className="h-10 w-10 rounded-xl bg-[#faedd8] border border-[#f3d7af] text-[#9b631d] flex items-center justify-center shrink-0 shadow-2xs">
-              {activeTab === "designs" ? <Sparkles className="h-5 w-5" /> : <CreditCard className="h-5 w-5" />}
+              {activeTab === "designs" ? (
+                <Sparkles className="h-5 w-5" />
+              ) : activeTab === "admin" ? (
+                <Shield className="h-5 w-5 text-amber-800" />
+              ) : (
+                <CreditCard className="h-5 w-5" />
+              )}
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-black tracking-tight text-slate-900 leading-none">
@@ -1471,9 +1641,12 @@ export default function Page() {
                 {activeTab === "designs" && "Jewellery Designs Catalog"}
                 {activeTab === "dashboard" && "Dashboard & Overview"}
                 {activeTab === "reports" && "Financial Reports"}
+                {activeTab === "admin" && "Admin Master Control & Audit Logs"}
               </h2>
               <p className="text-[11px] text-slate-500 mt-0.5 hidden xs:block">
-                {activeTab === "designs"
+                {activeTab === "admin"
+                  ? "Real-time user sessions, single-device access tracking & permanent deletion audit trail."
+                  : activeTab === "designs"
                   ? "Browse and showcase jewellery designs across 7 categories or upload new styles."
                   : "Create a new jewellery order, manage items, payments and generate bill."}
               </p>
@@ -1508,7 +1681,34 @@ export default function Page() {
               <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-rose-500" />
             </button>
 
+            {/* User Profile Pill & Logout Button */}
+            {currentUser && (
+              <div className="flex items-center gap-2">
+                <div className="hidden sm:flex items-center gap-2 px-3 py-1.5 bg-[#fbf5eb] border border-[#e8d7c2] rounded-xl text-xs shadow-2xs">
+                  <div className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+                  <span className="font-bold text-slate-800 max-w-[120px] truncate">{currentUser.name}</span>
+                  <span
+                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase ${
+                      currentUser.role === "admin"
+                        ? "bg-amber-500/20 text-[#8b5516]"
+                        : "bg-blue-500/20 text-blue-700"
+                    }`}
+                  >
+                    {currentUser.role}
+                  </span>
+                </div>
 
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-rose-50 text-rose-700 hover:bg-rose-100 border border-rose-200 transition text-xs font-semibold shadow-2xs cursor-pointer"
+                  title="Sign Out of this device"
+                >
+                  <LogOut className="h-3.5 w-3.5 text-rose-600" />
+                  <span className="hidden xs:inline">Logout</span>
+                </button>
+              </div>
+            )}
           </div>
         </header>
 
@@ -2816,6 +3016,13 @@ export default function Page() {
                 </div>
               </div>
             </div>
+          )}
+
+          {/* ======================================================== */}
+          {/* TAB 8: ADMIN CONTROL & MASTER AUDIT LOGS                  */}
+          {/* ======================================================== */}
+          {activeTab === "admin" && currentUser?.role === "admin" && (
+            <AdminPanel sessionToken={sessionToken || ""} />
           )}
         </main>
       </div>

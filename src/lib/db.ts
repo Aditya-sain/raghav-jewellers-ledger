@@ -1,6 +1,15 @@
 import fs from "fs";
 import path from "path";
 import { isPostgresConfigured, postgresDb } from "./postgres";
+import {
+  UserRecord,
+  AuditLogRecord,
+  PasswordResetRecord,
+  hashPassword,
+  getFormattedTimestamp,
+} from "./auth";
+
+export * from "./auth";
 
 export interface PaymentEntry {
   id: string;
@@ -86,6 +95,9 @@ export interface OrderRecord {
 interface DatabaseSchema {
   orders: OrderRecord[];
   catalogDesigns?: DesignCatalogItem[];
+  users?: UserRecord[];
+  auditLogs?: AuditLogRecord[];
+  passwordResets?: PasswordResetRecord[];
 }
 
 const dataDir = path.join(process.cwd(), "data");
@@ -96,7 +108,27 @@ function ensureDbFile() {
     fs.mkdirSync(dataDir, { recursive: true });
   }
   if (!fs.existsSync(dbFilePath)) {
-    const initialData: DatabaseSchema = { orders: [] };
+    const { hash, salt } = hashPassword("Admin@123");
+    const initialData: DatabaseSchema = {
+      orders: [],
+      catalogDesigns: [],
+      users: [
+        {
+          id: "user-admin-default",
+          name: "Raghav Jewellers Admin",
+          email: "admin@raghavjewellers.com",
+          phone: "9729121898",
+          passwordHash: hash,
+          salt: salt,
+          role: "admin",
+          status: "ACTIVE",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      ],
+      auditLogs: [],
+      passwordResets: [],
+    };
     fs.writeFileSync(dbFilePath, JSON.stringify(initialData, null, 2), "utf-8");
   }
 }
@@ -105,7 +137,28 @@ function readDb(): DatabaseSchema {
   ensureDbFile();
   try {
     const content = fs.readFileSync(dbFilePath, "utf-8");
-    return JSON.parse(content);
+    const parsed: DatabaseSchema = JSON.parse(content);
+    if (!parsed.users || parsed.users.length === 0) {
+      const { hash, salt } = hashPassword("Admin@123");
+      parsed.users = [
+        {
+          id: "user-admin-default",
+          name: "Raghav Jewellers Admin",
+          email: "admin@raghavjewellers.com",
+          phone: "9729121898",
+          passwordHash: hash,
+          salt: salt,
+          role: "admin",
+          status: "ACTIVE",
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+        },
+      ];
+      writeDb(parsed);
+    }
+    if (!parsed.auditLogs) parsed.auditLogs = [];
+    if (!parsed.passwordResets) parsed.passwordResets = [];
+    return parsed;
   } catch (err) {
     console.error("Error reading database, creating fresh:", err);
     return { orders: [] };
@@ -118,6 +171,7 @@ function writeDb(data: DatabaseSchema) {
 }
 
 export const db = {
+  // Orders
   async getOrders(): Promise<OrderRecord[]> {
     if (isPostgresConfigured()) {
       try {
@@ -130,7 +184,6 @@ export const db = {
     const data = readDb();
     let hasChanges = false;
     const normalized = data.orders.map((o) => {
-      // If remaining balance is cleared (0 or less), order is fully paid and delivered
       if (o.balanceAmount <= 0 && o.status !== "DELIVERED") {
         hasChanges = true;
         return {
@@ -217,19 +270,7 @@ export const db = {
       );
     }
 
-    const now = new Date();
-    const formattedDate =
-      now.toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }) +
-      ", " +
-      now.toLocaleTimeString("en-IN", {
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: true,
-      });
+    const formattedDate = getFormattedTimestamp();
 
     const newPayment: PaymentEntry = {
       id: `pay-${Date.now()}`,
@@ -245,7 +286,6 @@ export const db = {
     order.totalPaid = order.payments.reduce((sum, p) => sum + p.amount, 0);
     order.balanceAmount = Math.max(0, order.totalAfterDiscount - order.totalPaid);
 
-    // If fully paid, mark as DELIVERED so it immediately moves to Completed Bills
     if (order.balanceAmount === 0) {
       order.status = "DELIVERED";
       if (!order.deliveredDate) {
@@ -271,11 +311,7 @@ export const db = {
     if (!order) return null;
 
     order.status = "DELIVERED";
-    order.deliveredDate = new Date().toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
+    order.deliveredDate = getFormattedTimestamp();
 
     writeDb(data);
     return order;
@@ -356,6 +392,7 @@ export const db = {
     return Array.from(map.values());
   },
 
+  // Catalog Designs
   async getCatalogDesigns(): Promise<DesignCatalogItem[]> {
     if (isPostgresConfigured()) {
       try {
@@ -385,11 +422,7 @@ export const db = {
     const newItem: DesignCatalogItem = {
       ...item,
       id: `design-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      uploadedAt: new Date().toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }),
+      uploadedAt: getFormattedTimestamp(),
     };
     data.catalogDesigns.unshift(newItem);
     writeDb(data);
@@ -414,5 +447,281 @@ export const db = {
       return true;
     }
     return false;
+  },
+
+  // Authentication & Users
+  async getUserByEmailOrPhone(identifier: string): Promise<UserRecord | undefined> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.getUserByEmailOrPhone(identifier);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in getUserByEmailOrPhone, falling back:", err);
+      }
+    }
+
+    const data = readDb();
+    const clean = identifier.trim().toLowerCase();
+    const cleanPhone = identifier.replace(/[^0-9]/g, "");
+
+    return (data.users || []).find(
+      (u) =>
+        u.email.toLowerCase() === clean ||
+        u.phone === identifier.trim() ||
+        (cleanPhone.length >= 7 && u.phone.replace(/[^0-9]/g, "") === cleanPhone)
+    );
+  },
+
+  async getUserById(id: string): Promise<UserRecord | undefined> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.getUserById(id);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in getUserById, falling back:", err);
+      }
+    }
+
+    const data = readDb();
+    return (data.users || []).find((u) => u.id === id);
+  },
+
+  async getUserBySessionToken(token: string): Promise<UserRecord | undefined> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.getUserBySessionToken(token);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in getUserBySessionToken, falling back:", err);
+      }
+    }
+
+    const data = readDb();
+    if (!token) return undefined;
+    return (data.users || []).find((u) => u.currentSessionToken === token);
+  },
+
+  async createUser(user: Omit<UserRecord, "id" | "createdAt" | "updatedAt">): Promise<UserRecord> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.createUser(user);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in createUser, falling back:", err);
+      }
+    }
+
+    const data = readDb();
+    if (!data.users) data.users = [];
+
+    const now = new Date().toISOString();
+    const newUser: UserRecord = {
+      ...user,
+      id: `user-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    data.users.push(newUser);
+    writeDb(data);
+    return newUser;
+  },
+
+  async updateUserSession(
+    userId: string,
+    sessionToken: string | null,
+    ip?: string,
+    device?: string
+  ): Promise<void> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.updateUserSession(userId, sessionToken, ip, device);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in updateUserSession, falling back:", err);
+      }
+    }
+
+    const data = readDb();
+    const user = (data.users || []).find((u) => u.id === userId);
+    if (user) {
+      user.currentSessionToken = sessionToken;
+      if (sessionToken) {
+        user.lastLoginAt = getFormattedTimestamp();
+        if (ip) user.lastLoginIp = ip;
+        if (device) user.lastLoginDevice = device;
+      }
+      user.updatedAt = new Date().toISOString();
+      writeDb(data);
+    }
+  },
+
+  async updateUserPassword(userId: string, newHash: string, newSalt: string): Promise<void> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.updateUserPassword(userId, newHash, newSalt);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in updateUserPassword, falling back:", err);
+      }
+    }
+
+    const data = readDb();
+    const user = (data.users || []).find((u) => u.id === userId);
+    if (user) {
+      user.passwordHash = newHash;
+      user.salt = newSalt;
+      user.currentSessionToken = null; // force logout of all devices
+      user.updatedAt = new Date().toISOString();
+      writeDb(data);
+    }
+  },
+
+  async getAllUsers(): Promise<UserRecord[]> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.getAllUsers();
+      } catch (err) {
+        console.error("[PostgreSQL] Error in getAllUsers, falling back:", err);
+      }
+    }
+
+    const data = readDb();
+    return data.users || [];
+  },
+
+  async updateUserStatus(userId: string, status: "ACTIVE" | "SUSPENDED"): Promise<UserRecord | null> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.updateUserStatus(userId, status);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in updateUserStatus, falling back:", err);
+      }
+    }
+
+    const data = readDb();
+    const user = (data.users || []).find((u) => u.id === userId);
+    if (!user) return null;
+    user.status = status;
+    user.updatedAt = new Date().toISOString();
+    writeDb(data);
+    return user;
+  },
+
+  async updateUserRole(userId: string, role: "admin" | "staff" | "customer"): Promise<UserRecord | null> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.updateUserRole(userId, role);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in updateUserRole, falling back:", err);
+      }
+    }
+
+    const data = readDb();
+    const user = (data.users || []).find((u) => u.id === userId);
+    if (!user) return null;
+    user.role = role;
+    user.updatedAt = new Date().toISOString();
+    writeDb(data);
+    return user;
+  },
+
+  // Password Reset Records
+  async createPasswordReset(userId: string, code: string, expiresAt: number): Promise<PasswordResetRecord> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.createPasswordReset(userId, code, expiresAt);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in createPasswordReset, falling back:", err);
+      }
+    }
+
+    const data = readDb();
+    if (!data.passwordResets) data.passwordResets = [];
+
+    const record: PasswordResetRecord = {
+      id: `reset-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      userId,
+      resetCode: code,
+      expiresAt,
+      used: false,
+      createdAt: new Date().toISOString(),
+    };
+
+    data.passwordResets.push(record);
+    writeDb(data);
+    return record;
+  },
+
+  async verifyPasswordReset(userId: string, code: string): Promise<PasswordResetRecord | null> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.verifyPasswordReset(userId, code);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in verifyPasswordReset, falling back:", err);
+      }
+    }
+
+    const data = readDb();
+    const now = Date.now();
+    const match = (data.passwordResets || []).find(
+      (r) => r.userId === userId && r.resetCode === code && !r.used && r.expiresAt > now
+    );
+    return match || null;
+  },
+
+  async markPasswordResetUsed(id: string): Promise<void> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.markPasswordResetUsed(id);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in markPasswordResetUsed, falling back:", err);
+      }
+    }
+
+    const data = readDb();
+    const item = (data.passwordResets || []).find((r) => r.id === id);
+    if (item) {
+      item.used = true;
+      writeDb(data);
+    }
+  },
+
+  // Audit Logs
+  async createAuditLog(log: Omit<AuditLogRecord, "id" | "timestamp">): Promise<AuditLogRecord> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.createAuditLog(log);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in createAuditLog, falling back:", err);
+      }
+    }
+
+    const data = readDb();
+    if (!data.auditLogs) data.auditLogs = [];
+
+    const newLog: AuditLogRecord = {
+      ...log,
+      id: `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      timestamp: getFormattedTimestamp(),
+    };
+
+    data.auditLogs.unshift(newLog);
+    // keep max 1000 in JSON mode
+    if (data.auditLogs.length > 1000) data.auditLogs.length = 1000;
+
+    writeDb(data);
+    return newLog;
+  },
+
+  async getAuditLogs(limit: number = 200, filterAction?: string): Promise<AuditLogRecord[]> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.getAuditLogs(limit, filterAction);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in getAuditLogs, falling back:", err);
+      }
+    }
+
+    const data = readDb();
+    let logs = data.auditLogs || [];
+    if (filterAction && filterAction !== "ALL") {
+      logs = logs.filter((l) => l.action === filterAction);
+    }
+    return logs.slice(0, limit);
   },
 };

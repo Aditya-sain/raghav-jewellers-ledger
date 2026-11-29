@@ -7,6 +7,13 @@ import {
   DesignCatalogItem,
   DesignCategory,
 } from "./db";
+import {
+  UserRecord,
+  AuditLogRecord,
+  PasswordResetRecord,
+  hashPassword,
+  getFormattedTimestamp,
+} from "./auth";
 
 let pool: Pool | null = null;
 let initPromise: Promise<boolean> | null = null;
@@ -51,7 +58,7 @@ function getPool(): Pool | null {
 }
 
 /**
- * Initializes the PostgreSQL tables and auto-migrates existing JSON data if tables are empty.
+ * Initializes the PostgreSQL tables and auto-migrates existing data if empty.
  */
 export async function initPostgresSchema(): Promise<boolean> {
   const p = getPool();
@@ -101,12 +108,82 @@ export async function initPostgresSchema(): Promise<boolean> {
             created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
           );
 
+          CREATE TABLE IF NOT EXISTS users (
+            id VARCHAR(255) PRIMARY KEY,
+            name VARCHAR(255) NOT NULL,
+            email VARCHAR(255) UNIQUE NOT NULL,
+            phone VARCHAR(50) UNIQUE NOT NULL,
+            password_hash TEXT NOT NULL,
+            salt TEXT NOT NULL,
+            role VARCHAR(50) NOT NULL DEFAULT 'customer',
+            status VARCHAR(50) NOT NULL DEFAULT 'ACTIVE',
+            current_session_token TEXT,
+            last_login_at VARCHAR(100),
+            last_login_ip VARCHAR(100),
+            last_login_device VARCHAR(255),
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+          );
+
+          CREATE TABLE IF NOT EXISTS audit_logs (
+            id VARCHAR(255) PRIMARY KEY,
+            timestamp VARCHAR(100) NOT NULL,
+            user_id VARCHAR(255),
+            user_name VARCHAR(255) NOT NULL,
+            user_email VARCHAR(255),
+            user_role VARCHAR(50),
+            action VARCHAR(100) NOT NULL,
+            entity_type VARCHAR(100) NOT NULL,
+            entity_id VARCHAR(255),
+            details TEXT NOT NULL,
+            ip_address VARCHAR(100),
+            user_agent TEXT,
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+          );
+
+          CREATE TABLE IF NOT EXISTS password_resets (
+            id VARCHAR(255) PRIMARY KEY,
+            user_id VARCHAR(255) NOT NULL,
+            reset_code VARCHAR(20) NOT NULL,
+            expires_at BIGINT NOT NULL,
+            used BOOLEAN NOT NULL DEFAULT FALSE,
+            created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+          );
+
           CREATE INDEX IF NOT EXISTS idx_orders_phone ON orders(phone);
           CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
           CREATE INDEX IF NOT EXISTS idx_catalog_category ON catalog_designs(category);
+          CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+          CREATE INDEX IF NOT EXISTS idx_users_phone ON users(phone);
+          CREATE INDEX IF NOT EXISTS idx_users_session ON users(current_session_token);
+          CREATE INDEX IF NOT EXISTS idx_audit_created_at ON audit_logs(created_at DESC);
         `);
 
-        // Check if database is brand new, if so, seed from data/database.json
+        // Create default owner/admin user if no admin exists
+        const adminCheck = await client.query("SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin'");
+        const adminCount = parseInt(adminCheck.rows[0]?.cnt || "0", 10);
+        if (adminCount === 0) {
+          const { hash, salt } = hashPassword("Admin@123");
+          await client.query(
+            `INSERT INTO users (
+              id, name, email, phone, password_hash, salt, role, status
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+            ON CONFLICT (email) DO NOTHING`,
+            [
+              "user-admin-default",
+              "Raghav Jewellers Admin",
+              "admin@raghavjewellers.com",
+              "9729121898",
+              hash,
+              salt,
+              "admin",
+              "ACTIVE",
+            ]
+          );
+          console.log("[PostgreSQL] Default Admin created: admin@raghavjewellers.com / Admin@123");
+        }
+
+        // Check if database orders are brand new, if so seed from database.json
         const checkRes = await client.query("SELECT COUNT(*) AS cnt FROM orders");
         const count = parseInt(checkRes.rows[0]?.cnt || "0", 10);
         if (count === 0) {
@@ -236,7 +313,44 @@ function rowToDesign(row: any): DesignCatalogItem {
   };
 }
 
+function rowToUser(row: any): UserRecord {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    phone: row.phone,
+    passwordHash: row.password_hash,
+    salt: row.salt,
+    role: row.role as "admin" | "staff" | "customer",
+    status: row.status as "ACTIVE" | "SUSPENDED",
+    currentSessionToken: row.current_session_token || null,
+    lastLoginAt: row.last_login_at || null,
+    lastLoginIp: row.last_login_ip || null,
+    lastLoginDevice: row.last_login_device || null,
+    createdAt: row.created_at ? new Date(row.created_at).toISOString() : new Date().toISOString(),
+    updatedAt: row.updated_at ? new Date(row.updated_at).toISOString() : new Date().toISOString(),
+  };
+}
+
+function rowToAuditLog(row: any): AuditLogRecord {
+  return {
+    id: row.id,
+    timestamp: row.timestamp,
+    userId: row.user_id || null,
+    userName: row.user_name,
+    userEmail: row.user_email || null,
+    userRole: row.user_role || null,
+    action: row.action as any,
+    entityType: row.entity_type as any,
+    entityId: row.entity_id || null,
+    details: row.details,
+    ipAddress: row.ip_address || null,
+    userAgent: row.user_agent || null,
+  };
+}
+
 export const postgresDb = {
+  // Orders
   async getOrders(): Promise<OrderRecord[]> {
     await initPostgresSchema();
     const p = getPool();
@@ -247,7 +361,6 @@ export const postgresDb = {
 
     for (const row of res.rows) {
       const order = rowToOrder(row);
-      // Auto-normalize if balance is 0
       if (order.balanceAmount <= 0 && order.status !== "DELIVERED") {
         order.balanceAmount = 0;
         order.status = "DELIVERED";
@@ -367,19 +480,7 @@ export const postgresDb = {
       );
     }
 
-    const now = new Date();
-    const formattedDate =
-      now.toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }) +
-      ", " +
-      now.toLocaleTimeString("en-IN", {
-        hour: "2-digit",
-        minute: "2-digit",
-        hour12: true,
-      });
+    const formattedDate = getFormattedTimestamp();
 
     const newPayment: PaymentEntry = {
       id: `pay-${Date.now()}`,
@@ -411,11 +512,7 @@ export const postgresDb = {
     if (!order) return null;
 
     order.status = "DELIVERED";
-    order.deliveredDate = new Date().toLocaleDateString("en-IN", {
-      day: "2-digit",
-      month: "short",
-      year: "numeric",
-    });
+    order.deliveredDate = getFormattedTimestamp();
 
     await this.saveOrder(order);
     return order;
@@ -430,6 +527,7 @@ export const postgresDb = {
     return (res.rowCount || 0) > 0;
   },
 
+  // Catalog Designs
   async getCatalogDesigns(): Promise<DesignCatalogItem[]> {
     await initPostgresSchema();
     const p = getPool();
@@ -451,11 +549,7 @@ export const postgresDb = {
     const newItem: DesignCatalogItem = {
       ...item,
       id: `design-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
-      uploadedAt: new Date().toLocaleDateString("en-IN", {
-        day: "2-digit",
-        month: "short",
-        year: "numeric",
-      }),
+      uploadedAt: getFormattedTimestamp(),
     };
 
     await p.query(
@@ -483,5 +577,264 @@ export const postgresDb = {
 
     const res = await p.query("DELETE FROM catalog_designs WHERE id = $1", [id]);
     return (res.rowCount || 0) > 0;
+  },
+
+  // Users & Authentication
+  async getUserByEmailOrPhone(identifier: string): Promise<UserRecord | undefined> {
+    await initPostgresSchema();
+    const p = getPool();
+    if (!p) throw new Error("PostgreSQL not configured");
+
+    const clean = identifier.trim().toLowerCase();
+    const cleanPhone = identifier.replace(/[^0-9]/g, "");
+
+    const res = await p.query(
+      `SELECT * FROM users WHERE LOWER(email) = $1 OR phone = $2 OR ($3 != '' AND phone = $3) LIMIT 1`,
+      [clean, identifier.trim(), cleanPhone]
+    );
+
+    if (res.rows.length === 0) return undefined;
+    return rowToUser(res.rows[0]);
+  },
+
+  async getUserById(id: string): Promise<UserRecord | undefined> {
+    await initPostgresSchema();
+    const p = getPool();
+    if (!p) throw new Error("PostgreSQL not configured");
+
+    const res = await p.query("SELECT * FROM users WHERE id = $1", [id]);
+    if (res.rows.length === 0) return undefined;
+    return rowToUser(res.rows[0]);
+  },
+
+  async getUserBySessionToken(token: string): Promise<UserRecord | undefined> {
+    await initPostgresSchema();
+    const p = getPool();
+    if (!p) throw new Error("PostgreSQL not configured");
+
+    if (!token) return undefined;
+    const res = await p.query("SELECT * FROM users WHERE current_session_token = $1", [token]);
+    if (res.rows.length === 0) return undefined;
+    return rowToUser(res.rows[0]);
+  },
+
+  async createUser(user: Omit<UserRecord, "id" | "createdAt" | "updatedAt">): Promise<UserRecord> {
+    await initPostgresSchema();
+    const p = getPool();
+    if (!p) throw new Error("PostgreSQL not configured");
+
+    const id = `user-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const now = new Date().toISOString();
+
+    await p.query(
+      `INSERT INTO users (
+        id, name, email, phone, password_hash, salt, role, status,
+        current_session_token, last_login_at, last_login_ip, last_login_device
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      [
+        id,
+        user.name,
+        user.email.toLowerCase().trim(),
+        user.phone.trim(),
+        user.passwordHash,
+        user.salt,
+        user.role || "customer",
+        user.status || "ACTIVE",
+        user.currentSessionToken || null,
+        user.lastLoginAt || null,
+        user.lastLoginIp || null,
+        user.lastLoginDevice || null,
+      ]
+    );
+
+    return {
+      ...user,
+      id,
+      createdAt: now,
+      updatedAt: now,
+    };
+  },
+
+  async updateUserSession(
+    userId: string,
+    sessionToken: string | null,
+    ip?: string,
+    device?: string
+  ): Promise<void> {
+    await initPostgresSchema();
+    const p = getPool();
+    if (!p) throw new Error("PostgreSQL not configured");
+
+    const now = getFormattedTimestamp();
+    await p.query(
+      `UPDATE users SET
+        current_session_token = $1,
+        last_login_at = CASE WHEN $1 IS NOT NULL THEN $2 ELSE last_login_at END,
+        last_login_ip = CASE WHEN $3 IS NOT NULL THEN $3 ELSE last_login_ip END,
+        last_login_device = CASE WHEN $4 IS NOT NULL THEN $4 ELSE last_login_device END,
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = $5`,
+      [sessionToken, now, ip || null, device || null, userId]
+    );
+  },
+
+  async updateUserPassword(userId: string, newHash: string, newSalt: string): Promise<void> {
+    await initPostgresSchema();
+    const p = getPool();
+    if (!p) throw new Error("PostgreSQL not configured");
+
+    await p.query(
+      `UPDATE users SET password_hash = $1, salt = $2, current_session_token = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $3`,
+      [newHash, newSalt, userId]
+    );
+  },
+
+  async getAllUsers(): Promise<UserRecord[]> {
+    await initPostgresSchema();
+    const p = getPool();
+    if (!p) throw new Error("PostgreSQL not configured");
+
+    const res = await p.query("SELECT * FROM users ORDER BY created_at DESC");
+    return res.rows.map(rowToUser);
+  },
+
+  async updateUserStatus(userId: string, status: "ACTIVE" | "SUSPENDED"): Promise<UserRecord | null> {
+    await initPostgresSchema();
+    const p = getPool();
+    if (!p) throw new Error("PostgreSQL not configured");
+
+    const res = await p.query(
+      "UPDATE users SET status = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 RETURNING *",
+      [status, userId]
+    );
+    if (res.rows.length === 0) return null;
+    return rowToUser(res.rows[0]);
+  },
+
+  async updateUserRole(userId: string, role: "admin" | "staff" | "customer"): Promise<UserRecord | null> {
+    await initPostgresSchema();
+    const p = getPool();
+    if (!p) throw new Error("PostgreSQL not configured");
+
+    const res = await p.query(
+      "UPDATE users SET role = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 RETURNING *",
+      [role, userId]
+    );
+    if (res.rows.length === 0) return null;
+    return rowToUser(res.rows[0]);
+  },
+
+  // Password Resets
+  async createPasswordReset(userId: string, code: string, expiresAt: number): Promise<PasswordResetRecord> {
+    await initPostgresSchema();
+    const p = getPool();
+    if (!p) throw new Error("PostgreSQL not configured");
+
+    const id = `reset-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const now = new Date().toISOString();
+
+    await p.query(
+      `INSERT INTO password_resets (id, user_id, reset_code, expires_at, used) VALUES ($1,$2,$3,$4,FALSE)`,
+      [id, userId, code, expiresAt]
+    );
+
+    return {
+      id,
+      userId,
+      resetCode: code,
+      expiresAt,
+      used: false,
+      createdAt: now,
+    };
+  },
+
+  async verifyPasswordReset(userId: string, code: string): Promise<PasswordResetRecord | null> {
+    await initPostgresSchema();
+    const p = getPool();
+    if (!p) throw new Error("PostgreSQL not configured");
+
+    const now = Date.now();
+    const res = await p.query(
+      `SELECT * FROM password_resets WHERE user_id = $1 AND reset_code = $2 AND used = FALSE AND expires_at > $3 ORDER BY created_at DESC LIMIT 1`,
+      [userId, code, now]
+    );
+
+    if (res.rows.length === 0) return null;
+    const row = res.rows[0];
+    return {
+      id: row.id,
+      userId: row.user_id,
+      resetCode: row.reset_code,
+      expiresAt: Number(row.expires_at),
+      used: row.used,
+      createdAt: row.created_at,
+    };
+  },
+
+  async markPasswordResetUsed(id: string): Promise<void> {
+    await initPostgresSchema();
+    const p = getPool();
+    if (!p) throw new Error("PostgreSQL not configured");
+
+    await p.query("UPDATE password_resets SET used = TRUE WHERE id = $1", [id]);
+  },
+
+  // Audit Logs
+  async createAuditLog(log: Omit<AuditLogRecord, "id" | "timestamp">): Promise<AuditLogRecord> {
+    await initPostgresSchema();
+    const p = getPool();
+    if (!p) throw new Error("PostgreSQL not configured");
+
+    const id = `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+    const timestamp = getFormattedTimestamp();
+
+    await p.query(
+      `INSERT INTO audit_logs (
+        id, timestamp, user_id, user_name, user_email, user_role, action,
+        entity_type, entity_id, details, ip_address, user_agent
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)`,
+      [
+        id,
+        timestamp,
+        log.userId || null,
+        log.userName,
+        log.userEmail || null,
+        log.userRole || null,
+        log.action,
+        log.entityType,
+        log.entityId || null,
+        log.details,
+        log.ipAddress || null,
+        log.userAgent || null,
+      ]
+    );
+
+    return {
+      ...log,
+      id,
+      timestamp,
+    };
+  },
+
+  async getAuditLogs(limit: number = 200, filterAction?: string): Promise<AuditLogRecord[]> {
+    await initPostgresSchema();
+    const p = getPool();
+    if (!p) throw new Error("PostgreSQL not configured");
+
+    let query = "SELECT * FROM audit_logs";
+    const params: any[] = [];
+
+    if (filterAction && filterAction !== "ALL") {
+      query += " WHERE action = $1";
+      params.push(filterAction);
+      query += ` ORDER BY created_at DESC LIMIT $2`;
+      params.push(limit);
+    } else {
+      query += ` ORDER BY created_at DESC LIMIT $1`;
+      params.push(limit);
+    }
+
+    const res = await p.query(query, params);
+    return res.rows.map(rowToAuditLog);
   },
 };
