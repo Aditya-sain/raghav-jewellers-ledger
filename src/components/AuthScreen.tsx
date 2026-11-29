@@ -25,19 +25,12 @@ interface AuthScreenProps {
 }
 
 export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthScreenProps) {
-  const [tab, setTab] = useState<"login" | "signup" | "forgot">("login");
+  const [tab, setTab] = useState<"login" | "forgot">("login");
 
   // Login form state
   const [loginIdentifier, setLoginIdentifier] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-
-  // Signup form state
-  const [signupName, setSignupName] = useState("");
-  const [signupEmail, setSignupEmail] = useState("");
-  const [signupPhone, setSignupPhone] = useState("");
-  const [signupPassword, setSignupPassword] = useState("");
-  const [signupRole, setSignupRole] = useState<"staff" | "customer">("customer");
 
   // Forgot password state
   const [forgotIdentifier, setForgotIdentifier] = useState("");
@@ -86,52 +79,6 @@ export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthSc
       onLoginSuccess(data.user, data.sessionToken);
     } catch (err: any) {
       setErrorMsg(err.message || "Network error. Kripya dobara koshish karein.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Handle Signup
-  const handleSignup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setErrorMsg(null);
-    setSuccessMsg(null);
-
-    if (!signupName.trim() || !signupEmail.trim() || !signupPhone.trim() || !signupPassword) {
-      setErrorMsg("Sabhi fields bharna zaroori hai.");
-      return;
-    }
-
-    if (signupPassword.length < 6) {
-      setErrorMsg("Password kam se kam 6 characters ka hona chahiye.");
-      return;
-    }
-
-    setLoading(true);
-    try {
-      const res = await fetch("/api/auth/signup", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: signupName.trim(),
-          email: signupEmail.trim(),
-          phone: signupPhone.trim(),
-          password: signupPassword,
-          role: signupRole,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok || !data.success) {
-        setErrorMsg(data.error || "Sign up fail ho gaya.");
-        return;
-      }
-
-      localStorage.setItem("rj_session_token", data.sessionToken);
-      localStorage.setItem("rj_user", JSON.stringify(data.user));
-      onLoginSuccess(data.user, data.sessionToken);
-    } catch (err: any) {
-      setErrorMsg(err.message || "Network error. Dobara koshish karein.");
     } finally {
       setLoading(false);
     }
@@ -294,20 +241,6 @@ export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthSc
           <button
             type="button"
             onClick={() => {
-              setTab("signup");
-              setErrorMsg(null);
-            }}
-            className={`flex-1 pb-2.5 font-medium transition-all ${
-              tab === "signup"
-                ? "text-amber-300 border-b-2 border-amber-400 font-semibold"
-                : "text-slate-400 hover:text-slate-200"
-            }`}
-          >
-            Create Account
-          </button>
-          <button
-            type="button"
-            onClick={() => {
               setTab("forgot");
               setErrorMsg(null);
             }}
@@ -405,111 +338,6 @@ export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthSc
               <p>Email: <span className="font-mono text-white">admin@raghavjewellers.com</span> or Phone: <span className="font-mono text-white">9729121898</span></p>
               <p>Password: <span className="font-mono text-white">Admin@123</span></p>
             </div>
-          </form>
-        )}
-
-        {/* ======================================================== */}
-        {/* SIGNUP FORM */}
-        {/* ======================================================== */}
-        {tab === "signup" && (
-          <form onSubmit={handleSignup} className="space-y-3.5">
-            <div>
-              <label className="block text-xs font-medium text-amber-200/90 mb-1">Full Name</label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-amber-400/60">
-                  <User className="h-4 w-4" />
-                </div>
-                <input
-                  type="text"
-                  required
-                  value={signupName}
-                  onChange={(e) => setSignupName(e.target.value)}
-                  placeholder="e.g. Ramesh Verma"
-                  className="w-full pl-9 pr-3 py-2 bg-[#0e2246] border border-amber-500/30 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:border-amber-400 transition"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-amber-200/90 mb-1">Phone Number</label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-amber-400/60">
-                  <Phone className="h-4 w-4" />
-                </div>
-                <input
-                  type="tel"
-                  required
-                  value={signupPhone}
-                  onChange={(e) => setSignupPhone(e.target.value)}
-                  placeholder="e.g. 9876543210"
-                  className="w-full pl-9 pr-3 py-2 bg-[#0e2246] border border-amber-500/30 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:border-amber-400 transition"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-amber-200/90 mb-1">Email Address</label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-amber-400/60">
-                  <Mail className="h-4 w-4" />
-                </div>
-                <input
-                  type="email"
-                  required
-                  value={signupEmail}
-                  onChange={(e) => setSignupEmail(e.target.value)}
-                  placeholder="e.g. ramesh@gmail.com"
-                  className="w-full pl-9 pr-3 py-2 bg-[#0e2246] border border-amber-500/30 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:border-amber-400 transition"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-amber-200/90 mb-1">Create Password</label>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-amber-400/60">
-                  <Lock className="h-4 w-4" />
-                </div>
-                <input
-                  type="password"
-                  required
-                  value={signupPassword}
-                  onChange={(e) => setSignupPassword(e.target.value)}
-                  placeholder="At least 6 characters"
-                  className="w-full pl-9 pr-3 py-2 bg-[#0e2246] border border-amber-500/30 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:border-amber-400 transition"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-xs font-medium text-amber-200/90 mb-1">Role Type</label>
-              <select
-                value={signupRole}
-                onChange={(e) => setSignupRole(e.target.value as any)}
-                className="w-full py-2 px-3 bg-[#0e2246] border border-amber-500/30 rounded-xl text-white text-sm focus:outline-none focus:border-amber-400"
-              >
-                <option value="customer">Customer / Client</option>
-                <option value="staff">Shop Staff / Billing Operator</option>
-              </select>
-            </div>
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-3 px-4 bg-gradient-to-r from-amber-600 via-amber-500 to-yellow-500 hover:from-amber-500 hover:to-yellow-400 text-[#071328] font-bold rounded-xl shadow-lg shadow-amber-600/30 transition transform active:scale-[0.98] flex items-center justify-center gap-2 text-sm mt-3 disabled:opacity-50"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Creating Account...</span>
-                </>
-              ) : (
-                <>
-                  <span>Create Account & Continue</span>
-                  <ArrowRight className="w-4 h-4" />
-                </>
-              )}
-            </button>
           </form>
         )}
 

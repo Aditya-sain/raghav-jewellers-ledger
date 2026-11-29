@@ -7,6 +7,9 @@ import {
   extractClientIp,
 } from "@/lib/auth";
 
+// In-memory failed attempt rate limiter: key -> { count: number, lockedUntil: number }
+const loginAttemptMap = new Map<string, { count: number; lockedUntil: number }>();
+
 export async function POST(req: Request) {
   try {
     const body = await req.json();
@@ -22,14 +25,33 @@ export async function POST(req: Request) {
       );
     }
 
+    const rateKey = `${ip}_${identifier.trim().toLowerCase()}`;
+    const attempts = loginAttemptMap.get(rateKey);
+    const nowMs = Date.now();
+
+    if (attempts && attempts.lockedUntil > nowMs) {
+      const waitMinutes = Math.ceil((attempts.lockedUntil - nowMs) / 60000);
+      return NextResponse.json(
+        {
+          success: false,
+          error: `Suraksha ke liye aapka account block hai. Kripya ${waitMinutes} minute baad dobara koshish karein ya 'Reset Key' use karein.`,
+        },
+        { status: 429 }
+      );
+    }
+
     const user = await db.getUserByEmailOrPhone(identifier);
 
     if (!user) {
+      const current = loginAttemptMap.get(rateKey) || { count: 0, lockedUntil: 0 };
+      current.count += 1;
+      loginAttemptMap.set(rateKey, current);
+
       await db.createAuditLog({
         userName: identifier,
         action: "LOGIN_FAILED",
         entityType: "auth",
-        details: `Login fail: Account not found for '${identifier}'`,
+        details: `Login fail: Account not found for '${identifier}' (Attempt ${current.count}/5)`,
         ipAddress: ip,
         userAgent,
       });
@@ -62,6 +84,36 @@ export async function POST(req: Request) {
     const isValid = verifyPassword(password, user.passwordHash, user.salt);
 
     if (!isValid) {
+      const current = loginAttemptMap.get(rateKey) || { count: 0, lockedUntil: 0 };
+      current.count += 1;
+
+      if (current.count >= 5) {
+        current.lockedUntil = nowMs + 15 * 60 * 1000; // 15 mins
+        loginAttemptMap.set(rateKey, current);
+
+        await db.createAuditLog({
+          userId: user.id,
+          userName: user.name,
+          userEmail: user.email,
+          userRole: user.role,
+          action: "LOGIN_FAILED",
+          entityType: "auth",
+          details: `Security Lock: 5 failed password attempts reached for ${user.email}. Blocked for 15 mins.`,
+          ipAddress: ip,
+          userAgent,
+        });
+
+        return NextResponse.json(
+          {
+            success: false,
+            error: "5 baar galat password enter kiya gaya! Suraksha ke liye login 15 minute ke liye block kar diya gaya hai. Aap 'Reset Key' se password badal sakte hain.",
+          },
+          { status: 429 }
+        );
+      }
+
+      loginAttemptMap.set(rateKey, current);
+
       await db.createAuditLog({
         userId: user.id,
         userName: user.name,
@@ -69,16 +121,19 @@ export async function POST(req: Request) {
         userRole: user.role,
         action: "LOGIN_FAILED",
         entityType: "auth",
-        details: `Login fail: Incorrect password for user ${user.name} (${user.email})`,
+        details: `Login fail: Incorrect password for user ${user.name} (${user.email}) - Attempt ${current.count}/5`,
         ipAddress: ip,
         userAgent,
       });
 
       return NextResponse.json(
-        { success: false, error: "Galat password! Dobara koshish karein ya reset karein." },
+        { success: false, error: `Galat password! (${5 - current.count} koshish baaki hai). Dobara koshish karein ya 'Reset Key' karein.` },
         { status: 401 }
       );
     }
+
+    // Success: clear rate limiter
+    loginAttemptMap.delete(rateKey);
 
     // Single-Session Enforcement:
     // Generate fresh session token. If the user was logged in elsewhere, that old token will now be invalid.

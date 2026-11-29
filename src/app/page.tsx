@@ -302,6 +302,35 @@ export default function Page() {
     setActiveTab("billing");
   };
 
+  const [isExportingBackup, setIsExportingBackup] = useState(false);
+
+  const handleDownloadBackup = async () => {
+    setIsExportingBackup(true);
+    try {
+      const token = sessionToken || (typeof window !== "undefined" ? localStorage.getItem("rj_session_token") : null);
+      const res = await fetch("/api/backup/export", {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      });
+      if (!res.ok) throw new Error("Backup download failed");
+
+      const blob = await res.blob();
+      const url = window.URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      const dateStr = new Date().toISOString().split("T")[0];
+      a.download = `Raghav_Jewellers_Backup_${dateStr}.json`;
+      document.body.appendChild(a);
+      a.click();
+      window.URL.revokeObjectURL(url);
+      document.body.removeChild(a);
+      alert("✅ Hisaab ka complete offline backup file aapke computer me download ho gaya!");
+    } catch (err: any) {
+      alert("❌ Backup download fail ho gaya: " + err.message);
+    } finally {
+      setIsExportingBackup(false);
+    }
+  };
+
   // Check stored auth on initial mount
   useEffect(() => {
     const storedToken = localStorage.getItem("rj_session_token");
@@ -1596,6 +1625,22 @@ export default function Page() {
                 </span>
               </button>
             )}
+
+            {/* 9. 1-Click Offline Backup Export */}
+            <button
+              onClick={handleDownloadBackup}
+              disabled={isExportingBackup}
+              className="w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium transition text-left cursor-pointer text-slate-700 hover:bg-emerald-50 hover:text-emerald-800 border border-dashed border-[#e6d5bf] mt-2 group"
+              title="Download complete offline backup file to your computer"
+            >
+              <div className="flex items-center gap-3">
+                <Download className="h-4 w-4 text-emerald-600 group-hover:animate-bounce" />
+                <span className="font-semibold text-emerald-900">Backup Download</span>
+              </div>
+              <span className="text-[9px] px-1.5 py-0.5 rounded font-bold bg-emerald-100 text-emerald-800 border border-emerald-300/40">
+                1-CLICK
+              </span>
+            </button>
           </nav>
         </div>
 

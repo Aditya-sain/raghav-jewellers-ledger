@@ -155,8 +155,13 @@ export async function initPostgresSchema(): Promise<boolean> {
           ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_ip VARCHAR(100);
           ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_device VARCHAR(255);
 
+          ALTER TABLE orders ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN DEFAULT FALSE;
+          ALTER TABLE orders ADD COLUMN IF NOT EXISTS deleted_at VARCHAR(100);
+          ALTER TABLE orders ADD COLUMN IF NOT EXISTS deleted_by VARCHAR(255);
+
           CREATE INDEX IF NOT EXISTS idx_orders_phone ON orders(phone);
           CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
+          CREATE INDEX IF NOT EXISTS idx_orders_deleted ON orders(is_deleted);
           CREATE INDEX IF NOT EXISTS idx_catalog_category ON catalog_designs(category);
           CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
           CREATE INDEX IF NOT EXISTS idx_users_phone ON users(phone);
@@ -303,6 +308,9 @@ function rowToOrder(row: any): OrderRecord {
       typeof row.payments === "string" ? JSON.parse(row.payments) : row.payments || [],
     status: row.status || "PENDING",
     deliveredDate: row.delivered_date || undefined,
+    isDeleted: Boolean(row.is_deleted),
+    deletedAt: row.deleted_at || undefined,
+    deletedBy: row.deleted_by || undefined,
   };
 }
 
@@ -361,7 +369,9 @@ export const postgresDb = {
     const p = getPool();
     if (!p) throw new Error("PostgreSQL not configured");
 
-    const res = await p.query("SELECT * FROM orders ORDER BY created_at DESC, id DESC");
+    const res = await p.query(
+      "SELECT * FROM orders WHERE is_deleted IS NOT TRUE ORDER BY created_at DESC, id DESC"
+    );
     const orders: OrderRecord[] = [];
 
     for (const row of res.rows) {
@@ -523,12 +533,39 @@ export const postgresDb = {
     return order;
   },
 
-  async deleteOrder(id: string): Promise<boolean> {
+  async deleteOrder(id: string, deletedBy?: string): Promise<boolean> {
     await initPostgresSchema();
     const p = getPool();
     if (!p) throw new Error("PostgreSQL not configured");
 
-    const res = await p.query("DELETE FROM orders WHERE id = $1", [id]);
+    const now = getFormattedTimestamp();
+    const res = await p.query(
+      "UPDATE orders SET is_deleted = TRUE, deleted_at = $1, deleted_by = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3",
+      [now, deletedBy || "System User", id]
+    );
+    return (res.rowCount || 0) > 0;
+  },
+
+  async getTrashOrders(): Promise<OrderRecord[]> {
+    await initPostgresSchema();
+    const p = getPool();
+    if (!p) throw new Error("PostgreSQL not configured");
+
+    const res = await p.query(
+      "SELECT * FROM orders WHERE is_deleted = TRUE ORDER BY updated_at DESC"
+    );
+    return res.rows.map(rowToOrder);
+  },
+
+  async restoreOrder(id: string): Promise<boolean> {
+    await initPostgresSchema();
+    const p = getPool();
+    if (!p) throw new Error("PostgreSQL not configured");
+
+    const res = await p.query(
+      "UPDATE orders SET is_deleted = FALSE, deleted_at = NULL, deleted_by = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = $1",
+      [id]
+    );
     return (res.rowCount || 0) > 0;
   },
 

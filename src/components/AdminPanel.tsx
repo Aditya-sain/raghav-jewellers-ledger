@@ -24,15 +24,17 @@ import {
   Key,
   ShieldAlert,
   Loader2,
+  RotateCcw,
 } from "lucide-react";
 import { SafeUser, AuditLogRecord } from "@/lib/auth";
+import { OrderRecord } from "@/lib/db";
 
 interface AdminUserItem extends SafeUser {
   isActiveSession: boolean;
 }
 
 export default function AdminPanel({ sessionToken }: { sessionToken: string }) {
-  const [activeSubTab, setActiveSubTab] = useState<"users" | "logs">("users");
+  const [activeSubTab, setActiveSubTab] = useState<"users" | "logs" | "trash">("users");
 
   // Users state
   const [users, setUsers] = useState<AdminUserItem[]>([]);
@@ -45,6 +47,12 @@ export default function AdminPanel({ sessionToken }: { sessionToken: string }) {
   const [logsLoading, setLogsLoading] = useState(false);
   const [logSearch, setLogSearch] = useState("");
   const [logActionFilter, setLogActionFilter] = useState<string>("ALL");
+
+  // Trash state
+  const [trashOrders, setTrashOrders] = useState<OrderRecord[]>([]);
+  const [trashLoading, setTrashLoading] = useState(false);
+  const [trashSearch, setTrashSearch] = useState("");
+  const [restoringId, setRestoringId] = useState<string | null>(null);
 
   // Action status message
   const [actionFeedback, setActionFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
@@ -88,16 +96,64 @@ export default function AdminPanel({ sessionToken }: { sessionToken: string }) {
     }
   };
 
+  // Fetch trash
+  const fetchTrash = async () => {
+    setTrashLoading(true);
+    try {
+      const res = await fetch("/api/orders/trash", {
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      });
+      const data = await res.json();
+      if (data.success) {
+        setTrashOrders(data.trash || []);
+      }
+    } catch (err) {
+      console.error("Failed to load trash:", err);
+    } finally {
+      setTrashLoading(false);
+    }
+  };
+
   useEffect(() => {
     fetchUsers();
     fetchLogs();
+    fetchTrash();
   }, [sessionToken]);
 
   useEffect(() => {
     if (activeSubTab === "logs") {
       fetchLogs();
+    } else if (activeSubTab === "trash") {
+      fetchTrash();
     }
   }, [logActionFilter, activeSubTab]);
+
+  // Handle Restore Order
+  const handleRestoreOrder = async (orderId: string) => {
+    setRestoringId(orderId);
+    setActionFeedback(null);
+    try {
+      const res = await fetch(`/api/orders/${orderId}/restore`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${sessionToken}` },
+      });
+      const data = await res.json();
+      if (data.success) {
+        setActionFeedback({
+          type: "success",
+          text: "✅ Order wapas restore ho gaya! Active Bookings / Bills me dikhega.",
+        });
+        fetchTrash();
+        fetchLogs();
+      } else {
+        setActionFeedback({ type: "error", text: data.error || "Restore fail hua." });
+      }
+    } catch (err: any) {
+      setActionFeedback({ type: "error", text: err.message || "Network error" });
+    } finally {
+      setRestoringId(null);
+    }
+  };
 
   // Handle User Action (Status Toggle, Force Logout, Role Change)
   const handleUserAction = async (userId: string, action: "TOGGLE_STATUS" | "FORCE_LOGOUT" | "CHANGE_ROLE", extra?: any) => {
@@ -236,6 +292,18 @@ export default function AdminPanel({ sessionToken }: { sessionToken: string }) {
           >
             <Activity className="w-4 h-4" />
             <span>Master Audit Logs & Trace ({logs.length})</span>
+          </button>
+
+          <button
+            onClick={() => setActiveSubTab("trash")}
+            className={`pb-3 px-4 font-semibold flex items-center gap-2 transition ${
+              activeSubTab === "trash"
+                ? "text-rose-300 border-b-2 border-rose-400"
+                : "text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            <Trash2 className="w-4 h-4 text-rose-400" />
+            <span>Recycle Bin / Trash ({trashOrders.length})</span>
           </button>
         </div>
       </div>
@@ -536,6 +604,123 @@ export default function AdminPanel({ sessionToken }: { sessionToken: string }) {
                       </tr>
                     );
                   })
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================== */}
+      {/* SUB-TAB 3: RECYCLE BIN / TRASH RECOVERY                    */}
+      {/* ========================================================== */}
+      {activeSubTab === "trash" && (
+        <div className="bg-[#0b1b36] border border-rose-500/30 rounded-2xl p-5 shadow-lg space-y-4">
+          <div className="flex flex-col sm:flex-row gap-3 items-center justify-between">
+            <div className="relative w-full sm:w-80">
+              <Search className="w-4 h-4 text-rose-400/60 absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Search deleted orders by customer, phone, or order #..."
+                value={trashSearch}
+                onChange={(e) => setTrashSearch(e.target.value)}
+                className="w-full pl-9 pr-3 py-2 bg-[#08152c] border border-rose-500/30 rounded-xl text-white text-xs placeholder-slate-400 focus:outline-none focus:border-rose-400"
+              />
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={fetchTrash}
+                disabled={trashLoading}
+                className="p-2 bg-[#08152c] border border-rose-500/30 rounded-xl text-rose-300 hover:text-white transition flex items-center gap-1.5 text-xs"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${trashLoading ? "animate-spin" : ""}`} />
+                <span>Refresh Trash</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Info Banner */}
+          <div className="p-3 bg-rose-950/40 border border-rose-500/30 rounded-xl text-xs text-rose-200 flex items-start gap-2.5">
+            <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+            <div>
+              <span className="font-semibold text-rose-300">Soft Delete / Safe Recovery: </span>
+              Kise bhi employee ya user dwara delete kiya gaya order yahan safe rehta hai. Aap kisi bhi order ko wapas <span className="text-emerald-300 font-bold">&quot;Restore&quot;</span> karke active bookings ya completed bills me restore kar sakte hain.
+            </div>
+          </div>
+
+          {/* Trash Orders Table */}
+          <div className="overflow-x-auto rounded-xl border border-rose-500/20">
+            <table className="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr className="bg-[#08152c] border-b border-rose-500/20 text-rose-300 font-semibold uppercase text-[10px] tracking-wider">
+                  <th className="py-3 px-3">Order No</th>
+                  <th className="py-3 px-3">Customer</th>
+                  <th className="py-3 px-3">Total Amount</th>
+                  <th className="py-3 px-3">Deleted Date</th>
+                  <th className="py-3 px-3">Deleted By</th>
+                  <th className="py-3 px-3 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-rose-500/10">
+                {trashLoading ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-slate-400">
+                      <Loader2 className="w-6 h-6 animate-spin mx-auto text-rose-400 mb-2" />
+                      Trash load ho raha hai...
+                    </td>
+                  </tr>
+                ) : trashOrders.length === 0 ? (
+                  <tr>
+                    <td colSpan={6} className="py-8 text-center text-slate-400">
+                      Recycle Bin bilkul khaali hai! Koi bhi deleted order nahi hai.
+                    </td>
+                  </tr>
+                ) : (
+                  trashOrders
+                    .filter((o) => {
+                      const q = trashSearch.toLowerCase();
+                      return (
+                        o.orderNo.toLowerCase().includes(q) ||
+                        o.customerName.toLowerCase().includes(q) ||
+                        o.phone.includes(q)
+                      );
+                    })
+                    .map((o) => (
+                      <tr key={o.id} className="hover:bg-rose-950/20 transition">
+                        <td className="py-3 px-3 font-mono font-bold text-amber-300">
+                          {o.orderNo}
+                        </td>
+                        <td className="py-3 px-3">
+                          <div className="font-semibold text-white">{o.customerName}</div>
+                          <div className="text-[10px] text-slate-400 font-mono">{o.phone}</div>
+                        </td>
+                        <td className="py-3 px-3 font-semibold text-white">
+                          ₹{o.totalAfterDiscount.toLocaleString("en-IN")}
+                          <div className="text-[10px] text-slate-400">Paid: ₹{o.totalPaid.toLocaleString("en-IN")}</div>
+                        </td>
+                        <td className="py-3 px-3 text-[11px] text-rose-300/80 whitespace-nowrap">
+                          {o.deletedAt || "Unknown date"}
+                        </td>
+                        <td className="py-3 px-3 text-[11px] text-slate-300">
+                          {o.deletedBy || "System User"}
+                        </td>
+                        <td className="py-3 px-3 text-right">
+                          <button
+                            onClick={() => handleRestoreOrder(o.id)}
+                            disabled={restoringId === o.id}
+                            className="px-3 py-1.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded-lg text-xs shadow transition flex items-center gap-1.5 ml-auto disabled:opacity-50"
+                          >
+                            {restoringId === o.id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <RotateCcw className="w-3.5 h-3.5" />
+                            )}
+                            <span>Restore Order</span>
+                          </button>
+                        </td>
+                      </tr>
+                    ))
                 )}
               </tbody>
             </table>

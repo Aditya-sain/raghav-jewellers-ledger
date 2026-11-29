@@ -69,7 +69,7 @@ export async function DELETE(
     // Fetch order details before deleting to store in permanent audit logs!
     const targetOrder = await db.getOrderById(id);
 
-    const deleted = await db.deleteOrder(id);
+    const deleted = await db.deleteOrder(id, user?.name || "Counter User");
 
     if (deleted && targetOrder) {
       await db.createAuditLog({
@@ -80,7 +80,7 @@ export async function DELETE(
         action: "ORDER_DELETED",
         entityType: "order",
         entityId: id,
-        details: `⚠️ DELETED Order #${targetOrder.orderNo} belonging to '${targetOrder.customerName}' (${targetOrder.phone}). Final Total was ₹${targetOrder.totalAfterDiscount.toLocaleString("en-IN")}, Total Paid was ₹${targetOrder.totalPaid.toLocaleString("en-IN")}, Status was ${targetOrder.status}`,
+        details: `⚠️ Moved to Trash / Soft-Deleted Order #${targetOrder.orderNo} for '${targetOrder.customerName}' (${targetOrder.phone}). Final Total was ₹${targetOrder.totalAfterDiscount.toLocaleString("en-IN")}, Status was ${targetOrder.status}. (Can be restored from Admin Trash).`,
         ipAddress: ip,
         userAgent,
       });

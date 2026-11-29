@@ -90,6 +90,10 @@ export interface OrderRecord {
   // Order & Delivery Status
   status: "PENDING" | "CLEARED" | "DELIVERED";
   deliveredDate?: string;
+  // Soft Delete / Trash Recovery
+  isDeleted?: boolean;
+  deletedAt?: string;
+  deletedBy?: string;
 }
 
 interface DatabaseSchema {
@@ -199,7 +203,7 @@ export const db = {
       data.orders = normalized;
       writeDb(data);
     }
-    return normalized.sort((a, b) => (b.id > a.id ? 1 : -1));
+    return normalized.filter((o) => !o.isDeleted).sort((a, b) => (b.id > a.id ? 1 : -1));
   },
 
   async getOrderById(id: string): Promise<OrderRecord | undefined> {
@@ -317,19 +321,55 @@ export const db = {
     return order;
   },
 
-  async deleteOrder(id: string): Promise<boolean> {
+  async deleteOrder(id: string, deletedBy?: string): Promise<boolean> {
     if (isPostgresConfigured()) {
       try {
-        return await postgresDb.deleteOrder(id);
+        return await postgresDb.deleteOrder(id, deletedBy);
       } catch (err) {
         console.error("[PostgreSQL] Error in deleteOrder, falling back to local storage:", err);
       }
     }
 
     const data = readDb();
-    const initialLen = data.orders.length;
-    data.orders = data.orders.filter((o) => o.id !== id);
-    if (data.orders.length !== initialLen) {
+    const order = data.orders.find((o) => o.id === id);
+    if (order) {
+      order.isDeleted = true;
+      order.deletedAt = getFormattedTimestamp();
+      order.deletedBy = deletedBy || "System User";
+      writeDb(data);
+      return true;
+    }
+    return false;
+  },
+
+  async getTrashOrders(): Promise<OrderRecord[]> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.getTrashOrders();
+      } catch (err) {
+        console.error("[PostgreSQL] Error in getTrashOrders, falling back:", err);
+      }
+    }
+
+    const data = readDb();
+    return (data.orders || []).filter((o) => o.isDeleted);
+  },
+
+  async restoreOrder(id: string): Promise<boolean> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.restoreOrder(id);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in restoreOrder, falling back:", err);
+      }
+    }
+
+    const data = readDb();
+    const order = (data.orders || []).find((o) => o.id === id);
+    if (order) {
+      order.isDeleted = false;
+      delete order.deletedAt;
+      delete order.deletedBy;
       writeDb(data);
       return true;
     }
