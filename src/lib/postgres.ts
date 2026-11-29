@@ -803,6 +803,8 @@ export const postgresDb = {
     const id = `log-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
     const timestamp = getFormattedTimestamp();
 
+    console.log(`[AUDIT LOG] [${log.action}] User: ${log.userName} (${log.userRole || 'anonymous'}) | Details: ${log.details}`);
+
     await p.query(
       `INSERT INTO audit_logs (
         id, timestamp, user_id, user_name, user_email, user_role, action,

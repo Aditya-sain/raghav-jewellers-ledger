@@ -700,6 +700,8 @@ export const db = {
       timestamp: getFormattedTimestamp(),
     };
 
+    console.log(`[AUDIT LOG] [${newLog.action}] User: ${newLog.userName} | Details: ${newLog.details}`);
+
     data.auditLogs.unshift(newLog);
     // keep max 1000 in JSON mode
     if (data.auditLogs.length > 1000) data.auditLogs.length = 1000;
