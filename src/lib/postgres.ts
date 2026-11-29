@@ -150,6 +150,11 @@ export async function initPostgresSchema(): Promise<boolean> {
             created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
           );
 
+          ALTER TABLE users ADD COLUMN IF NOT EXISTS current_session_token TEXT;
+          ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at VARCHAR(100);
+          ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_ip VARCHAR(100);
+          ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_device VARCHAR(255);
+
           CREATE INDEX IF NOT EXISTS idx_orders_phone ON orders(phone);
           CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
           CREATE INDEX IF NOT EXISTS idx_catalog_category ON catalog_designs(category);
@@ -612,8 +617,8 @@ export const postgresDb = {
     const p = getPool();
     if (!p) throw new Error("PostgreSQL not configured");
 
-    if (!token) return undefined;
-    const res = await p.query("SELECT * FROM users WHERE current_session_token = $1", [token]);
+    if (!token || !token.trim()) return undefined;
+    const res = await p.query("SELECT * FROM users WHERE current_session_token = $1::text", [token.trim()]);
     if (res.rows.length === 0) return undefined;
     return rowToUser(res.rows[0]);
   },
@@ -666,16 +671,26 @@ export const postgresDb = {
     if (!p) throw new Error("PostgreSQL not configured");
 
     const now = getFormattedTimestamp();
-    await p.query(
-      `UPDATE users SET
-        current_session_token = $1,
-        last_login_at = CASE WHEN $1 IS NOT NULL THEN $2 ELSE last_login_at END,
-        last_login_ip = CASE WHEN $3 IS NOT NULL THEN $3 ELSE last_login_ip END,
-        last_login_device = CASE WHEN $4 IS NOT NULL THEN $4 ELSE last_login_device END,
-        updated_at = CURRENT_TIMESTAMP
-      WHERE id = $5`,
-      [sessionToken, now, ip || null, device || null, userId]
-    );
+    if (sessionToken && sessionToken.trim()) {
+      await p.query(
+        `UPDATE users SET
+          current_session_token = $1::text,
+          last_login_at = $2::text,
+          last_login_ip = COALESCE($3::text, last_login_ip),
+          last_login_device = COALESCE($4::text, last_login_device),
+          updated_at = CURRENT_TIMESTAMP
+        WHERE id = $5::text`,
+        [sessionToken.trim(), now, ip ? ip.trim() : null, device ? device.trim() : null, userId.trim()]
+      );
+    } else {
+      await p.query(
+        `UPDATE users SET
+          current_session_token = NULL,
+          updated_at = CURRENT_TIMESTAMP
+        WHERE id = $1::text`,
+        [userId.trim()]
+      );
+    }
   },
 
   async updateUserPassword(userId: string, newHash: string, newSalt: string): Promise<void> {

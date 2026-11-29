@@ -362,7 +362,7 @@ export default function Page() {
       } catch (e) {
         // network glitch, ignore
       }
-    }, 8000);
+    }, 15000);
 
     return () => clearInterval(interval);
   }, [sessionToken]);
