@@ -142,70 +142,19 @@ function readDb(): DatabaseSchema {
   try {
     const content = fs.readFileSync(dbFilePath, "utf-8");
     const parsed: DatabaseSchema = JSON.parse(content);
-    if (!parsed.users || parsed.users.length === 0) {
-      const adminCreds = hashPassword("Admin@123");
-      const shopCreds = hashPassword("Raghav@123");
-      const nowIso = new Date().toISOString();
-      parsed.users = [
-        {
-          id: "user-admin-default",
-          name: "Aditya (Developer Admin)",
-          email: "admin@raghavjewellers.com",
-          phone: "9999900001",
-          passwordHash: adminCreds.hash,
-          salt: adminCreds.salt,
-          role: "admin",
-          status: "ACTIVE",
-          createdAt: nowIso,
-          updatedAt: nowIso,
-        },
-        {
-          id: "user-raghav-shop",
-          name: "Raghav Jewellers",
-          email: "raghav@raghavjewellers.com",
-          phone: "9729121898",
-          passwordHash: shopCreds.hash,
-          salt: shopCreds.salt,
-          role: "staff",
-          status: "ACTIVE",
-          createdAt: nowIso,
-          updatedAt: nowIso,
-        },
-      ];
-      writeDb(parsed);
+    if (!parsed.users) {
+      parsed.users = [];
     } else {
-      let modifiedUsers = false;
-      const adminUser = parsed.users.find((u) => u.id === "user-admin-default");
-      const hasShopUser = parsed.users.some(
-        (u) => u.id === "user-raghav-shop" || u.role === "staff"
+      // Remove legacy demo placeholder accounts so real users register cleanly
+      const beforeCount = parsed.users.length;
+      parsed.users = parsed.users.filter(
+        (u) =>
+          !(
+            (u.id === "user-admin-default" && u.email === "admin@raghavjewellers.com") ||
+            (u.id === "user-raghav-shop" && u.email === "raghav@raghavjewellers.com")
+          )
       );
-
-      if (adminUser && adminUser.phone === "9729121898" && !hasShopUser) {
-        adminUser.name = "Aditya (Developer Admin)";
-        adminUser.phone = "9999900001";
-        adminUser.updatedAt = new Date().toISOString();
-        modifiedUsers = true;
-      }
-
-      if (!hasShopUser && !parsed.users.some((u) => u.email === "raghav@raghavjewellers.com")) {
-        const shopCreds = hashPassword("Raghav@123");
-        const nowIso = new Date().toISOString();
-        parsed.users.push({
-          id: "user-raghav-shop",
-          name: "Raghav Jewellers",
-          email: "raghav@raghavjewellers.com",
-          phone: "9729121898",
-          passwordHash: shopCreds.hash,
-          salt: shopCreds.salt,
-          role: "staff",
-          status: "ACTIVE",
-          createdAt: nowIso,
-          updatedAt: nowIso,
-        });
-        modifiedUsers = true;
-      }
-
-      if (modifiedUsers) {
+      if (parsed.users.length !== beforeCount) {
         writeDb(parsed);
       }
     }
@@ -744,6 +693,25 @@ export const db = {
     user.updatedAt = new Date().toISOString();
     writeDb(data);
     return user;
+  },
+
+  async deleteUser(userId: string): Promise<boolean> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.deleteUser(userId);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in deleteUser, falling back:", err);
+      }
+    }
+
+    const data = readDb();
+    const before = (data.users || []).length;
+    data.users = (data.users || []).filter((u) => u.id !== userId);
+    if (data.users.length !== before) {
+      writeDb(data);
+      return true;
+    }
+    return false;
   },
 
   // Password Reset Records

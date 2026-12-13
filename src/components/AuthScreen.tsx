@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import {
   Lock,
   Mail,
@@ -17,6 +17,9 @@ import {
   Loader2,
   HelpCircle,
   MessageSquare,
+  Shield,
+  Store,
+  UserPlus,
 } from "lucide-react";
 import { SafeUser } from "@/lib/auth";
 
@@ -26,7 +29,20 @@ interface AuthScreenProps {
 }
 
 export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthScreenProps) {
-  const [tab, setTab] = useState<"login" | "forgot">("login");
+  const [tab, setTab] = useState<"login" | "register" | "forgot">("login");
+
+  // Setup status: tracks whether Admin (1st) and Raghav Shop (2nd) slots have been registered
+  const [setupLoaded, setSetupLoaded] = useState(false);
+  const [adminExists, setAdminExists] = useState(true);
+  const [shopExists, setShopExists] = useState(true);
+
+  // Registration form state
+  const [regAccountType, setRegAccountType] = useState<"admin" | "shop">("admin");
+  const [regName, setRegName] = useState("");
+  const [regPhone, setRegPhone] = useState("");
+  const [regEmail, setRegEmail] = useState("");
+  const [regPassword, setRegPassword] = useState("");
+  const [showRegPassword, setShowRegPassword] = useState(false);
 
   // Unified Login State:
   // 1) ID type: Phone Number or Email ID
@@ -56,6 +72,99 @@ export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthSc
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(supersededMessage || null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  const fetchSetupStatus = async (autoSelectTab = false) => {
+    try {
+      const res = await fetch("/api/auth/setup-status", { cache: "no-store" });
+      const data = await res.json();
+      if (data.success) {
+        setAdminExists(Boolean(data.adminExists));
+        setShopExists(Boolean(data.shopExists));
+
+        if (!data.adminExists) {
+          setRegAccountType("admin");
+          if (autoSelectTab && !supersededMessage) {
+            setTab("register");
+          }
+        } else if (!data.shopExists) {
+          setRegAccountType("shop");
+          if (autoSelectTab && !data.adminExists) {
+            setTab("register");
+          }
+        }
+      }
+    } catch (e) {
+      // fallback silently to login
+    } finally {
+      setSetupLoaded(true);
+    }
+  };
+
+  useEffect(() => {
+    fetchSetupStatus(true);
+  }, []);
+
+  const registrationOpen = setupLoaded && (!adminExists || !shopExists);
+
+  // Handle Account Registration (Admin 1st slot / Raghav Shop 2nd slot)
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    if (!regName.trim() || !regPhone.trim() || !regEmail.trim() || !regPassword) {
+      setErrorMsg("Name, Mobile Number, Email ID aur Password sabhi fields bharna zaroori hai.");
+      return;
+    }
+
+    if (regPassword.length < 6) {
+      setErrorMsg("Password kam se kam 6 characters ka hona chahiye.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/signup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          accountType: regAccountType,
+          name: regName.trim(),
+          phone: regPhone.trim(),
+          email: regEmail.trim(),
+          password: regPassword,
+        }),
+      });
+
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setErrorMsg(data.error || "Registration fail ho gaya.");
+        return;
+      }
+
+      const registeredPhone = data.user?.phone || regPhone.trim();
+      setRegName("");
+      setRegPhone("");
+      setRegEmail("");
+      setRegPassword("");
+
+      await fetchSetupStatus(false);
+
+      // Switch to Sign In and pre-fill registered phone so they can test login immediately!
+      setTab("login");
+      setLoginBy("phone");
+      setAuthMethod("password");
+      setLoginIdentifier(registeredPhone);
+      setLoginPassword("");
+      setSuccessMsg(
+        data.message || "Account register ho gaya hai! Ab apni ID aur Password/OTP se Sign In karein."
+      );
+    } catch (err: any) {
+      setErrorMsg(err.message || "Network error. Dobara koshish karein.");
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // Handle Password Login
   const handlePasswordLogin = async (e: React.FormEvent) => {
@@ -308,7 +417,7 @@ export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthSc
         )}
 
         {/* Error Feedback */}
-        {errorMsg && !supersededMessage && (
+        {errorMsg && errorMsg !== supersededMessage && (
           <div className="mb-4 p-3 bg-rose-950/60 border border-rose-500/40 rounded-xl text-rose-200 text-xs flex items-start gap-2.5">
             <AlertCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
             <span>{errorMsg}</span>
@@ -331,7 +440,7 @@ export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthSc
               setTab("login");
               setErrorMsg(null);
             }}
-            className={`flex-1 pb-2.5 font-medium transition-all ${
+            className={`flex-1 pb-2.5 font-medium transition-all cursor-pointer ${
               tab === "login"
                 ? "text-amber-300 border-b-2 border-amber-400 font-semibold"
                 : "text-slate-400 hover:text-slate-200"
@@ -339,13 +448,33 @@ export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthSc
           >
             Sign In
           </button>
+
+          {registrationOpen && (
+            <button
+              type="button"
+              onClick={() => {
+                setTab("register");
+                setErrorMsg(null);
+                setSuccessMsg(null);
+              }}
+              className={`flex-1 pb-2.5 font-medium transition-all cursor-pointer flex items-center justify-center gap-1 ${
+                tab === "register"
+                  ? "text-emerald-300 border-b-2 border-emerald-400 font-semibold"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              <UserPlus className="w-3.5 h-3.5" />
+              <span>Register</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => {
               setTab("forgot");
               setErrorMsg(null);
             }}
-            className={`flex-1 pb-2.5 font-medium transition-all ${
+            className={`flex-1 pb-2.5 font-medium transition-all cursor-pointer ${
               tab === "forgot"
                 ? "text-amber-300 border-b-2 border-amber-400 font-semibold"
                 : "text-slate-400 hover:text-slate-200"
@@ -595,6 +724,174 @@ export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthSc
                         ? "Verify OTP & Sign In"
                         : "Send OTP to Phone"
                       : "Sign In to System"}
+                  </span>
+                  <ArrowRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
+          </form>
+        )}
+
+        {/* ======================================================== */}
+        {/* REGISTER FORM (1-TIME ADMIN & RAGHAV SHOP SETUP)         */}
+        {/* ======================================================== */}
+        {tab === "register" && registrationOpen && (
+          <form onSubmit={handleRegister} className="space-y-3.5">
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-amber-300/80 mb-1.5">
+                Select Account to Register
+              </label>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  disabled={adminExists}
+                  onClick={() => {
+                    setRegAccountType("admin");
+                    setErrorMsg(null);
+                  }}
+                  className={`flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl text-xs font-bold border transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                    regAccountType === "admin" && !adminExists
+                      ? "bg-indigo-600/30 text-indigo-200 border-indigo-400 shadow-md"
+                      : "bg-[#081329] text-slate-300 border-amber-500/20 hover:border-amber-500/40"
+                  }`}
+                >
+                  <div className="flex items-center gap-1">
+                    <Shield className="w-3.5 h-3.5 text-indigo-400" />
+                    <span>Admin (Aditya)</span>
+                  </div>
+                  <span className="text-[10px] font-medium">
+                    {adminExists ? "✅ Registered" : "Available"}
+                  </span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={shopExists}
+                  onClick={() => {
+                    setRegAccountType("shop");
+                    setErrorMsg(null);
+                  }}
+                  className={`flex flex-col items-center justify-center gap-1 py-2.5 px-2 rounded-xl text-xs font-bold border transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+                    regAccountType === "shop" && !shopExists
+                      ? "bg-amber-500/25 text-amber-200 border-amber-400 shadow-md"
+                      : "bg-[#081329] text-slate-300 border-amber-500/20 hover:border-amber-500/40"
+                  }`}
+                >
+                  <div className="flex items-center gap-1">
+                    <Store className="w-3.5 h-3.5 text-amber-400" />
+                    <span>Raghav Jewellers</span>
+                  </div>
+                  <span className="text-[10px] font-medium">
+                    {shopExists ? "✅ Registered" : "Available"}
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-amber-200/90 mb-1">
+                Full Name
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-amber-400/60">
+                  <User className="h-4 w-4" />
+                </div>
+                <input
+                  type="text"
+                  required
+                  value={regName}
+                  onChange={(e) => setRegName(e.target.value)}
+                  placeholder={
+                    regAccountType === "admin" ? "e.g. Aditya Sain" : "e.g. Raghav Jewellers"
+                  }
+                  className="w-full pl-9 pr-3 py-2 bg-[#0e2246] border border-amber-500/30 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:border-amber-400 transition"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-amber-200/90 mb-1">
+                Mobile Number (Phone Login & OTP ke liye)
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-amber-400/60">
+                  <Phone className="h-4 w-4" />
+                </div>
+                <input
+                  type="tel"
+                  required
+                  value={regPhone}
+                  onChange={(e) => setRegPhone(e.target.value)}
+                  placeholder="10-digit mobile number"
+                  className="w-full pl-9 pr-3 py-2 bg-[#0e2246] border border-amber-500/30 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:border-amber-400 transition"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-amber-200/90 mb-1">
+                Email ID (Email Login ke liye)
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-amber-400/60">
+                  <Mail className="h-4 w-4" />
+                </div>
+                <input
+                  type="email"
+                  required
+                  value={regEmail}
+                  onChange={(e) => setRegEmail(e.target.value)}
+                  placeholder={
+                    regAccountType === "admin" ? "yourname@gmail.com" : "raghav@gmail.com"
+                  }
+                  className="w-full pl-9 pr-3 py-2 bg-[#0e2246] border border-amber-500/30 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:border-amber-400 transition"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-amber-200/90 mb-1">
+                Set Password (min 6 characters)
+              </label>
+              <div className="relative">
+                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-amber-400/60">
+                  <Lock className="h-4 w-4" />
+                </div>
+                <input
+                  type={showRegPassword ? "text" : "password"}
+                  required
+                  minLength={6}
+                  value={regPassword}
+                  onChange={(e) => setRegPassword(e.target.value)}
+                  placeholder="Create a strong password"
+                  className="w-full pl-9 pr-10 py-2 bg-[#0e2246] border border-amber-500/30 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:border-amber-400 transition"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowRegPassword(!showRegPassword)}
+                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-amber-300"
+                >
+                  {showRegPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </div>
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-3 px-4 bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-bold rounded-xl shadow-lg shadow-emerald-600/30 transition transform active:scale-[0.98] flex items-center justify-center gap-2 text-sm mt-2 disabled:opacity-50 cursor-pointer"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                  <span>Creating Account...</span>
+                </>
+              ) : (
+                <>
+                  <span>
+                    {regAccountType === "admin"
+                      ? "Register Admin Account"
+                      : "Register Raghav Jewellers Account"}
                   </span>
                   <ArrowRight className="w-4 h-4" />
                 </>

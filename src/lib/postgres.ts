@@ -169,57 +169,12 @@ export async function initPostgresSchema(): Promise<boolean> {
           CREATE INDEX IF NOT EXISTS idx_audit_created_at ON audit_logs(created_at DESC);
         `);
 
-        // Create default developer admin user if no admin exists
-        const adminCheck = await client.query("SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin'");
-        const adminCount = parseInt(adminCheck.rows[0]?.cnt || "0", 10);
-        if (adminCount === 0) {
-          const { hash, salt } = hashPassword("Admin@123");
-          await client.query(
-            `INSERT INTO users (
-              id, name, email, phone, password_hash, salt, role, status
-            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-            ON CONFLICT (email) DO NOTHING`,
-            [
-              "user-admin-default",
-              "Aditya (Developer Admin)",
-              "admin@raghavjewellers.com",
-              "9999900001",
-              hash,
-              salt,
-              "admin",
-              "ACTIVE",
-            ]
-          );
-          console.log("[PostgreSQL] Default Developer Admin created: admin@raghavjewellers.com");
-        }
-
-        // Separate shop owner phone from default admin if migrating from legacy setup
-        const staffCheck = await client.query("SELECT COUNT(*) AS cnt FROM users WHERE role = 'staff'");
-        const staffCount = parseInt(staffCheck.rows[0]?.cnt || "0", 10);
-        if (staffCount === 0) {
-          await client.query(
-            `UPDATE users SET name = 'Aditya (Developer Admin)', phone = '9999900001'
-             WHERE id = 'user-admin-default' AND phone = '9729121898'`
-          );
-          const { hash, salt } = hashPassword("Raghav@123");
-          await client.query(
-            `INSERT INTO users (
-              id, name, email, phone, password_hash, salt, role, status
-            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
-            ON CONFLICT (email) DO NOTHING`,
-            [
-              "user-raghav-shop",
-              "Raghav Jewellers",
-              "raghav@raghavjewellers.com",
-              "9729121898",
-              hash,
-              salt,
-              "staff",
-              "ACTIVE",
-            ]
-          );
-          console.log("[PostgreSQL] Default Raghav Jewellers shop account created: raghav@raghavjewellers.com / 9729121898");
-        }
+        // Remove legacy demo placeholder accounts if present so real users can register
+        await client.query(
+          `DELETE FROM users
+           WHERE (id = 'user-admin-default' AND email = 'admin@raghavjewellers.com')
+              OR (id = 'user-raghav-shop' AND email = 'raghav@raghavjewellers.com')`
+        );
 
         // Check if database orders are brand new, if so seed from database.json
         const checkRes = await client.query("SELECT COUNT(*) AS cnt FROM orders");
@@ -845,6 +800,15 @@ export const postgresDb = {
     );
     if (res.rows.length === 0) return null;
     return rowToUser(res.rows[0]);
+  },
+
+  async deleteUser(userId: string): Promise<boolean> {
+    await initPostgresSchema();
+    const p = getPool();
+    if (!p) throw new Error("PostgreSQL not configured");
+
+    const res = await p.query("DELETE FROM users WHERE id = $1::text", [userId]);
+    return (res.rowCount || 0) > 0;
   },
 
   // Password Resets
