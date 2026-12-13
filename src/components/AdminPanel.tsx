@@ -25,8 +25,6 @@ import {
   ShieldAlert,
   Loader2,
   RotateCcw,
-  UserPlus,
-  X,
 } from "lucide-react";
 import { SafeUser, AuditLogRecord } from "@/lib/auth";
 import { OrderRecord } from "@/lib/db";
@@ -48,16 +46,6 @@ export default function AdminPanel({
   const [users, setUsers] = useState<AdminUserItem[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [userSearch, setUserSearch] = useState("");
-  const [userRoleFilter, setUserRoleFilter] = useState<string>("ALL");
-
-  // Create User Form state
-  const [showCreateUser, setShowCreateUser] = useState(false);
-  const [creatingUser, setCreatingUser] = useState(false);
-  const [newName, setNewName] = useState("");
-  const [newEmail, setNewEmail] = useState("");
-  const [newPhone, setNewPhone] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [newRole, setNewRole] = useState<"staff" | "admin" | "customer">("staff");
 
   // Logs state
   const [logs, setLogs] = useState<AuditLogRecord[]>([]);
@@ -172,52 +160,8 @@ export default function AdminPanel({
     }
   };
 
-  // Handle Create New Account (Shop Staff or Admin)
-  const handleCreateUser = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setActionFeedback(null);
-    setCreatingUser(true);
-    try {
-      const res = await fetch("/api/admin/users", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${sessionToken}`,
-        },
-        body: JSON.stringify({
-          name: newName.trim(),
-          email: newEmail.trim(),
-          phone: newPhone.trim(),
-          password: newPassword,
-          role: newRole,
-        }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setActionFeedback({
-          type: "success",
-          text: data.message || "✅ Naya account ban gaya!",
-        });
-        setNewName("");
-        setNewEmail("");
-        setNewPhone("");
-        setNewPassword("");
-        setNewRole("staff");
-        setShowCreateUser(false);
-        fetchUsers();
-        fetchLogs();
-      } else {
-        setActionFeedback({ type: "error", text: data.error || "Account create fail ho gaya." });
-      }
-    } catch (err: any) {
-      setActionFeedback({ type: "error", text: err.message || "Network error." });
-    } finally {
-      setCreatingUser(false);
-    }
-  };
-
-  // Handle User Action (Status Toggle, Force Logout, Role Change)
-  const handleUserAction = async (userId: string, action: "TOGGLE_STATUS" | "FORCE_LOGOUT" | "CHANGE_ROLE", extra?: any) => {
+  // Handle User Action (Status Toggle, Force Logout)
+  const handleUserAction = async (userId: string, action: "TOGGLE_STATUS" | "FORCE_LOGOUT", extra?: any) => {
     setActionFeedback(null);
     try {
       const res = await fetch("/api/admin/users", {
@@ -247,12 +191,11 @@ export default function AdminPanel({
   // Filtered Users
   const filteredUsers = users.filter((u) => {
     const query = userSearch.toLowerCase();
-    const matchSearch =
+    return (
       u.name.toLowerCase().includes(query) ||
       u.email.toLowerCase().includes(query) ||
-      u.phone.includes(query);
-    const matchRole = userRoleFilter === "ALL" || u.role === userRoleFilter;
-    return matchSearch && matchRole;
+      u.phone.includes(query)
+    );
   });
 
   // Filtered Logs
@@ -388,25 +331,9 @@ export default function AdminPanel({
             </div>
 
             <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-              <button
-                type="button"
-                onClick={() => setShowCreateUser(!showCreateUser)}
-                className="px-3 py-2 bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-[#071328] font-bold rounded-xl text-xs shadow flex items-center gap-1.5 transition cursor-pointer"
-              >
-                {showCreateUser ? <X className="w-3.5 h-3.5" /> : <UserPlus className="w-3.5 h-3.5" />}
-                <span>{showCreateUser ? "Close Form" : "Add Shop / Admin User"}</span>
-              </button>
-
-              <select
-                value={userRoleFilter}
-                onChange={(e) => setUserRoleFilter(e.target.value)}
-                className="py-2 px-3 bg-[#08152c] border border-amber-500/30 rounded-xl text-white text-xs focus:outline-none focus:border-amber-400"
-              >
-                <option value="ALL">All Roles</option>
-                <option value="admin">Developer Admins</option>
-                <option value="staff">Raghav Shop / Staff</option>
-                <option value="customer">Customers</option>
-              </select>
+              <span className="px-3 py-1.5 bg-[#08152c] border border-amber-500/20 rounded-xl text-[11px] font-semibold text-amber-300/90">
+                🔒 Locked Mode: 1 Admin + 1 Raghav Shop
+              </span>
 
               <button
                 onClick={fetchUsers}
@@ -418,75 +345,6 @@ export default function AdminPanel({
               </button>
             </div>
           </div>
-
-          {/* Add New User Form */}
-          {showCreateUser && (
-            <form
-              onSubmit={handleCreateUser}
-              className="p-4 bg-[#08152c] border border-amber-500/30 rounded-xl space-y-3"
-            >
-              <div className="flex items-center justify-between">
-                <h4 className="text-xs font-bold text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
-                  <UserPlus className="w-4 h-4" />
-                  <span>Create New Login Account (Admin vs Raghav Shop)</span>
-                </h4>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-                <input
-                  type="text"
-                  required
-                  placeholder="Full Name (e.g. Raghav Jewellers)"
-                  value={newName}
-                  onChange={(e) => setNewName(e.target.value)}
-                  className="px-3 py-2 bg-[#0b1b36] border border-amber-500/30 rounded-lg text-white text-xs focus:outline-none focus:border-amber-400"
-                />
-                <input
-                  type="tel"
-                  required
-                  placeholder="Phone (e.g. 9729121898)"
-                  value={newPhone}
-                  onChange={(e) => setNewPhone(e.target.value)}
-                  className="px-3 py-2 bg-[#0b1b36] border border-amber-500/30 rounded-lg text-white text-xs focus:outline-none focus:border-amber-400"
-                />
-                <input
-                  type="email"
-                  required
-                  placeholder="Email (e.g. raghav@raghavjewellers.com)"
-                  value={newEmail}
-                  onChange={(e) => setNewEmail(e.target.value)}
-                  className="px-3 py-2 bg-[#0b1b36] border border-amber-500/30 rounded-lg text-white text-xs focus:outline-none focus:border-amber-400"
-                />
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  placeholder="Password (min 6 chars)"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="px-3 py-2 bg-[#0b1b36] border border-amber-500/30 rounded-lg text-white text-xs focus:outline-none focus:border-amber-400"
-                />
-                <select
-                  value={newRole}
-                  onChange={(e) => setNewRole(e.target.value as any)}
-                  className="px-3 py-2 bg-[#0b1b36] border border-amber-500/30 rounded-lg text-amber-200 text-xs font-semibold focus:outline-none focus:border-amber-400"
-                >
-                  <option value="staff">Raghav Jewellers (Shop Portal)</option>
-                  <option value="admin">Developer Master (Admin)</option>
-                  <option value="customer">Customer</option>
-                </select>
-              </div>
-              <div className="flex justify-end">
-                <button
-                  type="submit"
-                  disabled={creatingUser}
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
-                >
-                  {creatingUser ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-                  <span>{creatingUser ? "Creating..." : "Create Account"}</span>
-                </button>
-              </div>
-            </form>
-          )}
 
           {/* Users Table */}
           <div className="overflow-x-auto rounded-xl border border-amber-500/15">
@@ -527,23 +385,15 @@ export default function AdminPanel({
                       </td>
 
                       <td className="py-3 px-3">
-                        <select
-                          value={u.role}
-                          disabled={isSelf}
-                          onChange={(e) => handleUserAction(u.id, "CHANGE_ROLE", { role: e.target.value })}
-                          title={isSelf ? "Khud ka Admin role nahi badal sakte" : "Change user role"}
-                          className={`text-[11px] font-semibold px-2 py-1 rounded-lg border focus:outline-none disabled:opacity-60 disabled:cursor-not-allowed ${
+                        <span
+                          className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-bold border uppercase tracking-wider ${
                             u.role === "admin"
-                              ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
-                              : u.role === "staff"
-                              ? "bg-blue-500/20 text-blue-300 border-blue-500/40"
-                              : "bg-slate-700/50 text-slate-300 border-slate-600"
+                              ? "bg-indigo-500/20 text-indigo-300 border-indigo-500/40"
+                              : "bg-amber-500/20 text-amber-300 border-amber-500/40"
                           }`}
                         >
-                          <option value="admin">Admin (Master)</option>
-                          <option value="staff">Raghav Shop (Staff)</option>
-                          <option value="customer">Customer</option>
-                        </select>
+                          {u.role === "admin" ? "Developer Admin" : "Raghav Jewellers"}
+                        </span>
                       </td>
 
                       <td className="py-3 px-3">
