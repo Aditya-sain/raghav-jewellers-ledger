@@ -19,7 +19,7 @@ export async function GET(req: Request) {
 
     const { searchParams } = new URL(req.url);
     const action = searchParams.get("action") || "ALL";
-    const limit = parseInt(searchParams.get("limit") || "200", 10);
+    const limit = Math.min(1000, parseInt(searchParams.get("limit") || "500", 10));
 
     const logs = await db.getAuditLogs(limit, action);
     return NextResponse.json({ success: true, logs });

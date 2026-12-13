@@ -25,6 +25,8 @@ import {
   ShieldAlert,
   Loader2,
   RotateCcw,
+  Pencil,
+  X,
 } from "lucide-react";
 import { SafeUser, AuditLogRecord } from "@/lib/auth";
 import { OrderRecord } from "@/lib/db";
@@ -62,6 +64,14 @@ export default function AdminPanel({
   // Action status message
   const [actionFeedback, setActionFeedback] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
+  // Edit Credentials modal/drawer state
+  const [editingUser, setEditingUser] = useState<AdminUserItem | null>(null);
+  const [editName, setEditName] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editPassword, setEditPassword] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+
   // Fetch users
   const fetchUsers = async () => {
     setUsersLoading(true);
@@ -85,8 +95,8 @@ export default function AdminPanel({
     setLogsLoading(true);
     try {
       const url = logActionFilter !== "ALL" 
-        ? `/api/admin/logs?action=${encodeURIComponent(logActionFilter)}&limit=300`
-        : `/api/admin/logs?limit=300`;
+        ? `/api/admin/logs?action=${encodeURIComponent(logActionFilter)}&limit=1000`
+        : `/api/admin/logs?limit=1000`;
       const res = await fetch(url, {
         headers: { Authorization: `Bearer ${sessionToken}` },
       });
@@ -157,6 +167,55 @@ export default function AdminPanel({
       setActionFeedback({ type: "error", text: err.message || "Network error" });
     } finally {
       setRestoringId(null);
+    }
+  };
+
+  const openEditModal = (u: AdminUserItem) => {
+    setEditingUser(u);
+    setEditName(u.name);
+    setEditPhone(u.phone);
+    setEditEmail(u.email);
+    setEditPassword("");
+    setActionFeedback(null);
+  };
+
+  const handleSaveCredentials = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingUser) return;
+    setSavingEdit(true);
+    setActionFeedback(null);
+    try {
+      const res = await fetch("/api/admin/users", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${sessionToken}`,
+        },
+        body: JSON.stringify({
+          userId: editingUser.id,
+          action: "UPDATE_CREDENTIALS",
+          name: editName.trim(),
+          phone: editPhone.trim(),
+          email: editEmail.trim(),
+          password: editPassword.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setActionFeedback({
+          type: "success",
+          text: data.message || "✅ Account details update ho gayi hain!",
+        });
+        setEditingUser(null);
+        fetchUsers();
+        fetchLogs();
+      } else {
+        setActionFeedback({ type: "error", text: data.error || "Update fail ho gaya." });
+      }
+    } catch (err: any) {
+      setActionFeedback({ type: "error", text: err.message || "Network error." });
+    } finally {
+      setSavingEdit(false);
     }
   };
 
@@ -346,6 +405,93 @@ export default function AdminPanel({
             </div>
           </div>
 
+          {/* Edit Credentials Form */}
+          {editingUser && (
+            <form
+              onSubmit={handleSaveCredentials}
+              className="p-4 bg-[#08152c] border border-amber-500/40 rounded-xl space-y-3"
+            >
+              <div className="flex items-center justify-between">
+                <h4 className="text-xs font-bold text-amber-300 uppercase tracking-wider flex items-center gap-1.5">
+                  <Pencil className="w-3.5 h-3.5" />
+                  <span>
+                    Update Login Details:{" "}
+                    {editingUser.role === "admin" ? "Aditya (Admin)" : "Raghav Jewellers"}
+                  </span>
+                </h4>
+                <button
+                  type="button"
+                  onClick={() => setEditingUser(null)}
+                  className="text-slate-400 hover:text-white p-1"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">Display Name</label>
+                  <input
+                    type="text"
+                    required
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#0b1b36] border border-amber-500/30 rounded-lg text-white text-xs focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">Phone Number (Login & OTP)</label>
+                  <input
+                    type="tel"
+                    required
+                    value={editPhone}
+                    onChange={(e) => setEditPhone(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#0b1b36] border border-amber-500/30 rounded-lg text-white text-xs font-mono focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">Email ID (Login)</label>
+                  <input
+                    type="email"
+                    required
+                    value={editEmail}
+                    onChange={(e) => setEditEmail(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#0b1b36] border border-amber-500/30 rounded-lg text-white text-xs focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[10px] text-slate-400 mb-1">
+                    New Password (Optional - khali chhodein agar same rakhna ho)
+                  </label>
+                  <input
+                    type="password"
+                    minLength={6}
+                    placeholder="Leave blank to keep current"
+                    value={editPassword}
+                    onChange={(e) => setEditPassword(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#0b1b36] border border-amber-500/30 rounded-lg text-white text-xs focus:outline-none focus:border-amber-400"
+                  />
+                </div>
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setEditingUser(null)}
+                  className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit}
+                  className="px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-lg text-xs transition flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  {savingEdit ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                  <span>Save Details</span>
+                </button>
+              </div>
+            </form>
+          )}
+
           {/* Users Table */}
           <div className="overflow-x-auto rounded-xl border border-amber-500/15">
             <table className="w-full text-left text-xs text-white">
@@ -439,18 +585,28 @@ export default function AdminPanel({
                       </td>
 
                       <td className="py-3 px-4 text-right">
-                        {u.isActiveSession && !isSelf ? (
+                        <div className="inline-flex items-center gap-1.5 justify-end">
                           <button
-                            onClick={() => handleUserAction(u.id, "FORCE_LOGOUT")}
-                            className="px-2.5 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-lg text-[10px] font-medium transition inline-flex items-center gap-1"
-                            title="Force logout from all devices"
+                            type="button"
+                            onClick={() => openEditModal(u)}
+                            className="px-2.5 py-1 bg-blue-500/15 hover:bg-blue-500/25 text-blue-200 border border-blue-400/30 rounded-lg text-[10px] font-medium transition inline-flex items-center gap-1 cursor-pointer"
+                            title="Phone, Email ya Password update karein"
                           >
-                            <LogOut className="w-3 h-3" />
-                            <span>Force Logout</span>
+                            <Pencil className="w-3 h-3" />
+                            <span>Edit</span>
                           </button>
-                        ) : isSelf ? (
-                          <span className="text-[10px] text-slate-400 italic">Protected</span>
-                        ) : null}
+
+                          {u.isActiveSession && !isSelf && (
+                            <button
+                              onClick={() => handleUserAction(u.id, "FORCE_LOGOUT")}
+                              className="px-2.5 py-1 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-lg text-[10px] font-medium transition inline-flex items-center gap-1 cursor-pointer"
+                              title="Force logout from all devices"
+                            >
+                              <LogOut className="w-3 h-3" />
+                              <span>Force Logout</span>
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                     );
@@ -495,7 +651,10 @@ export default function AdminPanel({
                 <option value="DESIGN_DELETED">Design Deleted</option>
                 <option value="DESIGN_UPLOADED">Design Uploaded</option>
                 <option value="LOGIN_SUCCESS">Login Success</option>
+                <option value="LOGIN_OTP_SENT">Login OTP Sent</option>
                 <option value="LOGIN_FAILED">Login Failed</option>
+                <option value="ORDER_RESTORED">Order Restored</option>
+                <option value="USER_UPDATED">Account Updated</option>
                 <option value="SESSION_TERMINATED">Session Terminated</option>
               </select>
 

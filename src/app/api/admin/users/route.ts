@@ -4,6 +4,7 @@ import {
   getSessionTokenFromRequest,
   sanitizeUser,
   extractClientIp,
+  hashPassword,
 } from "@/lib/auth";
 
 export async function GET(req: Request) {
@@ -52,27 +53,93 @@ export async function PATCH(req: Request) {
     }
 
     const body = await req.json();
-    const { userId, action, status } = body;
+    const { userId, action, status, name, email, phone, password } = body;
 
     const targetUser = await db.getUserById(userId);
     if (!targetUser) {
       return NextResponse.json({ success: false, error: "User not found" }, { status: 404 });
     }
 
-    // Prevent Admin from accidentally locking out or downgrading their own active session
+    const ip = extractClientIp(req);
+    const userAgent = req.headers.get("user-agent");
+
+    if (action === "UPDATE_CREDENTIALS") {
+      const cleanEmail = email ? String(email).trim().toLowerCase() : undefined;
+      const cleanPhone = phone ? String(phone).trim() : undefined;
+
+      if (cleanEmail) {
+        const existingEmailUser = await db.getUserByEmailOrPhone(cleanEmail);
+        if (existingEmailUser && existingEmailUser.id !== userId) {
+          return NextResponse.json(
+            { success: false, error: "Yeh Email ID dusre account ke saath registered hai." },
+            { status: 400 }
+          );
+        }
+      }
+
+      if (cleanPhone) {
+        const existingPhoneUser = await db.getUserByEmailOrPhone(cleanPhone);
+        if (existingPhoneUser && existingPhoneUser.id !== userId) {
+          return NextResponse.json(
+            { success: false, error: "Yeh Phone Number dusre account ke saath registered hai." },
+            { status: 400 }
+          );
+        }
+      }
+
+      let passwordHash: string | undefined;
+      let salt: string | undefined;
+      if (password && String(password).trim().length > 0) {
+        if (String(password).trim().length < 6) {
+          return NextResponse.json(
+            { success: false, error: "Password kam se kam 6 characters ka hona chahiye." },
+            { status: 400 }
+          );
+        }
+        const hashed = hashPassword(String(password).trim());
+        passwordHash = hashed.hash;
+        salt = hashed.salt;
+      }
+
+      const updated = await db.updateUserCredentials(userId, {
+        name: name ? String(name).trim() : undefined,
+        email: cleanEmail,
+        phone: cleanPhone,
+        passwordHash,
+        salt,
+      });
+
+      await db.createAuditLog({
+        userId: admin.id,
+        userName: admin.name,
+        userEmail: admin.email,
+        userRole: admin.role,
+        action: "USER_UPDATED",
+        entityType: "user",
+        entityId: userId,
+        details: `Admin updated credentials for '${targetUser.name}' (${cleanEmail || targetUser.email} / ${cleanPhone || targetUser.phone})${passwordHash ? " [Password updated]" : ""}`,
+        ipAddress: ip,
+        userAgent,
+      });
+
+      return NextResponse.json({
+        success: true,
+        user: updated ? sanitizeUser(updated) : null,
+        message: `✅ '${updated?.name || targetUser.name}' ki details update ho gayi hain!`,
+      });
+    }
+
+    // Prevent Admin from accidentally locking out their own active session
     if (targetUser.id === admin.id) {
       return NextResponse.json(
         {
           success: false,
           error:
-            "Suraksha ke liye aap apne khud ke active Admin account ko suspend, downgrade ya force-logout nahi kar sakte.",
+            "Suraksha ke liye aap apne khud ke active Admin account ko suspend ya force-logout nahi kar sakte.",
         },
         { status: 400 }
       );
     }
-
-    const ip = extractClientIp(req);
-    const userAgent = req.headers.get("user-agent");
 
     if (action === "TOGGLE_STATUS") {
       const newStatus = status === "SUSPENDED" ? "SUSPENDED" : "ACTIVE";

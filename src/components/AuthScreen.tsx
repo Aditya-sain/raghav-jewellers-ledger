@@ -16,8 +16,7 @@ import {
   AlertCircle,
   Loader2,
   HelpCircle,
-  Shield,
-  Store,
+  MessageSquare,
 } from "lucide-react";
 import { SafeUser } from "@/lib/auth";
 
@@ -28,12 +27,22 @@ interface AuthScreenProps {
 
 export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthScreenProps) {
   const [tab, setTab] = useState<"login" | "forgot">("login");
-  const [loginPortal, setLoginPortal] = useState<"shop" | "admin">("shop");
 
-  // Login form state
+  // Unified Login State:
+  // 1) ID type: Phone Number or Email ID
+  // 2) Auth type: Password (default) or OTP (sent to phone)
+  const [loginBy, setLoginBy] = useState<"phone" | "email">("phone");
+  const [authMethod, setAuthMethod] = useState<"password" | "otp">("password");
+
   const [loginIdentifier, setLoginIdentifier] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+
+  // OTP Login state
+  const [otpSent, setOtpSent] = useState(false);
+  const [loginOtp, setLoginOtp] = useState("");
+  const [maskedPhoneHint, setMaskedPhoneHint] = useState("");
+  const [devOtpPreview, setDevOtpPreview] = useState<string | null>(null);
 
   // Forgot password state
   const [forgotIdentifier, setForgotIdentifier] = useState("");
@@ -48,14 +57,18 @@ export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthSc
   const [errorMsg, setErrorMsg] = useState<string | null>(supersededMessage || null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
-  // Handle Login
-  const handleLogin = async (e: React.FormEvent) => {
+  // Handle Password Login
+  const handlePasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     setSuccessMsg(null);
 
     if (!loginIdentifier.trim() || !loginPassword) {
-      setErrorMsg("Kripya Phone/Email aur Password dono enter karein.");
+      setErrorMsg(
+        loginBy === "phone"
+          ? "Kripya apna Phone Number aur Password dono enter karein."
+          : "Kripya apna Email ID aur Password dono enter karein."
+      );
       return;
     }
 
@@ -67,7 +80,7 @@ export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthSc
         body: JSON.stringify({
           identifier: loginIdentifier.trim(),
           password: loginPassword,
-          portal: loginPortal,
+          loginBy,
         }),
       });
 
@@ -83,6 +96,90 @@ export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthSc
       onLoginSuccess(data.user, data.sessionToken);
     } catch (err: any) {
       setErrorMsg(err.message || "Network error. Kripya dobara koshish karein.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handle Send Login OTP to Phone
+  const handleSendLoginOtp = async () => {
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setDevOtpPreview(null);
+
+    if (!loginIdentifier.trim()) {
+      setErrorMsg(
+        loginBy === "phone"
+          ? "OTP bhejne ke liye pehle apna Phone Number enter karein."
+          : "OTP bhejne ke liye pehle apna registered Email ID enter karein."
+      );
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/send-login-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          identifier: loginIdentifier.trim(),
+          loginBy,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setErrorMsg(data.error || "OTP send fail ho gaya.");
+        return;
+      }
+
+      setOtpSent(true);
+      setMaskedPhoneHint(data.maskedPhone || "");
+      if (data.devOtp) setDevOtpPreview(data.devOtp);
+      setSuccessMsg(data.message);
+    } catch (err: any) {
+      setErrorMsg(err.message || "Network error. Dobara koshish karein.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Handle Verify OTP & Login
+  const handleOtpLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    if (!otpSent) {
+      await handleSendLoginOtp();
+      return;
+    }
+
+    if (!loginOtp.trim()) {
+      setErrorMsg("Kripya 6-digit OTP enter karein.");
+      return;
+    }
+
+    setLoading(true);
+    try {
+      const res = await fetch("/api/auth/login-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          identifier: loginIdentifier.trim(),
+          otp: loginOtp.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setErrorMsg(data.error || "OTP verify fail ho gaya.");
+        return;
+      }
+
+      localStorage.setItem("rj_session_token", data.sessionToken);
+      localStorage.setItem("rj_user", JSON.stringify(data.user));
+      onLoginSuccess(data.user, data.sessionToken);
+    } catch (err: any) {
+      setErrorMsg(err.message || "Network error.");
     } finally {
       setLoading(false);
     }
@@ -262,132 +359,242 @@ export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthSc
         {/* LOGIN FORM */}
         {/* ======================================================== */}
         {tab === "login" && (
-          <form onSubmit={handleLogin} className="space-y-4">
-            {/* Separate Portal Mode Selector: Raghav Jewellers vs Admin */}
-            <div className="grid grid-cols-2 gap-2 p-1 bg-[#081329] border border-amber-500/20 rounded-xl">
-              <button
-                type="button"
-                onClick={() => {
-                  setLoginPortal("shop");
-                  setErrorMsg(null);
-                }}
-                className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  loginPortal === "shop"
-                    ? "bg-gradient-to-r from-amber-500 to-yellow-500 text-[#071328] shadow-md"
-                    : "text-slate-300 hover:text-white hover:bg-white/5"
-                }`}
-              >
-                <Store className="w-3.5 h-3.5" />
-                <span>Raghav Jewellers</span>
-              </button>
+          <form
+            onSubmit={authMethod === "password" ? handlePasswordLogin : handleOtpLogin}
+            className="space-y-4"
+          >
+            {/* Step 1: Login ID Method Selector (Phone vs Email) */}
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-amber-300/80 mb-1.5">
+                1. Login With
+              </label>
+              <div className="grid grid-cols-2 gap-2 p-1 bg-[#081329] border border-amber-500/20 rounded-xl">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginBy("phone");
+                    setLoginIdentifier("");
+                    setOtpSent(false);
+                    setLoginOtp("");
+                    setDevOtpPreview(null);
+                    setErrorMsg(null);
+                    setSuccessMsg(null);
+                  }}
+                  className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    loginBy === "phone"
+                      ? "bg-gradient-to-r from-amber-500 to-yellow-500 text-[#071328] shadow-md"
+                      : "text-slate-300 hover:text-white hover:bg-white/5"
+                  }`}
+                >
+                  <Phone className="w-3.5 h-3.5" />
+                  <span>Phone Number</span>
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  setLoginPortal("admin");
-                  setErrorMsg(null);
-                }}
-                className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                  loginPortal === "admin"
-                    ? "bg-gradient-to-r from-indigo-500 to-purple-600 text-white shadow-md"
-                    : "text-slate-300 hover:text-white hover:bg-white/5"
-                }`}
-              >
-                <Shield className="w-3.5 h-3.5" />
-                <span>Admin Login</span>
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoginBy("email");
+                    setLoginIdentifier("");
+                    setOtpSent(false);
+                    setLoginOtp("");
+                    setDevOtpPreview(null);
+                    setErrorMsg(null);
+                    setSuccessMsg(null);
+                  }}
+                  className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                    loginBy === "email"
+                      ? "bg-gradient-to-r from-amber-500 to-yellow-500 text-[#071328] shadow-md"
+                      : "text-slate-300 hover:text-white hover:bg-white/5"
+                  }`}
+                >
+                  <Mail className="w-3.5 h-3.5" />
+                  <span>Email ID</span>
+                </button>
+              </div>
             </div>
 
-            <div className="px-3 py-2 rounded-lg bg-[#0e2246]/70 border border-amber-500/15 text-[11px] text-slate-300 flex items-center gap-2">
-              {loginPortal === "shop" ? (
-                <>
-                  <Store className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span>Shop Counter Login: Billing, Bookings, Khata aur Backup ke liye</span>
-                </>
-              ) : (
-                <>
-                  <Shield className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
-                  <span>Developer Master Login: Audit Logs, Sessions aur Trash Recovery</span>
-                </>
-              )}
-            </div>
-
+            {/* Identifier Input */}
             <div>
               <label className="block text-xs font-medium text-amber-200/90 mb-1.5">
-                Phone Number / Email ID
+                {loginBy === "phone" ? "Registered Phone Number" : "Registered Email ID"}
               </label>
               <div className="relative">
                 <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-amber-400/60">
-                  <User className="h-4 w-4" />
+                  {loginBy === "phone" ? (
+                    <Phone className="h-4 w-4" />
+                  ) : (
+                    <Mail className="h-4 w-4" />
+                  )}
                 </div>
                 <input
-                  type="text"
+                  type={loginBy === "phone" ? "tel" : "email"}
                   required
                   value={loginIdentifier}
-                  onChange={(e) => setLoginIdentifier(e.target.value)}
+                  onChange={(e) => {
+                    setLoginIdentifier(e.target.value);
+                    if (otpSent) {
+                      setOtpSent(false);
+                      setLoginOtp("");
+                      setDevOtpPreview(null);
+                    }
+                  }}
                   placeholder={
-                    loginPortal === "shop"
-                      ? "e.g. 9729121898 or raghav@raghavjewellers.com"
-                      : "e.g. admin@raghavjewellers.com"
+                    loginBy === "phone"
+                      ? "e.g. 9729121898"
+                      : "e.g. raghav@raghavjewellers.com"
                   }
                   className="w-full pl-9 pr-3 py-2.5 bg-[#0e2246] border border-amber-500/30 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition"
                 />
               </div>
             </div>
 
+            {/* Step 2: Verification Method Selector (Password default vs Phone OTP) */}
             <div>
-              <div className="flex justify-between items-center mb-1.5">
-                <label className="text-xs font-medium text-amber-200/90">Password</label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="text-[11px] font-semibold uppercase tracking-wider text-amber-300/80">
+                  2. Verify Using
+                </label>
+                {authMethod === "password" && (
+                  <button
+                    type="button"
+                    onClick={() => setTab("forgot")}
+                    className="text-xs text-amber-400/80 hover:text-amber-300 transition cursor-pointer"
+                  >
+                    Forgot password?
+                  </button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2 p-1 bg-[#081329] border border-amber-500/20 rounded-xl mb-3">
                 <button
                   type="button"
-                  onClick={() => setTab("forgot")}
-                  className="text-xs text-amber-400/80 hover:text-amber-300 transition"
+                  onClick={() => {
+                    setAuthMethod("password");
+                    setErrorMsg(null);
+                    setSuccessMsg(null);
+                  }}
+                  className={`flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    authMethod === "password"
+                      ? "bg-amber-500/25 text-amber-200 border border-amber-400/40"
+                      : "text-slate-400 hover:text-white"
+                  }`}
                 >
-                  Forgot password?
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Password</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAuthMethod("otp");
+                    setErrorMsg(null);
+                    setSuccessMsg(null);
+                  }}
+                  className={`flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                    authMethod === "otp"
+                      ? "bg-emerald-500/25 text-emerald-200 border border-emerald-400/40"
+                      : "text-slate-400 hover:text-white"
+                  }`}
+                >
+                  <MessageSquare className="w-3.5 h-3.5" />
+                  <span>Phone OTP</span>
                 </button>
               </div>
-              <div className="relative">
-                <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-amber-400/60">
-                  <Lock className="h-4 w-4" />
+
+              {/* Password Field (Default) */}
+              {authMethod === "password" ? (
+                <div className="relative">
+                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-amber-400/60">
+                    <Lock className="h-4 w-4" />
+                  </div>
+                  <input
+                    type={showPassword ? "text" : "password"}
+                    required
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="Enter your password"
+                    className="w-full pl-9 pr-10 py-2.5 bg-[#0e2246] border border-amber-500/30 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword(!showPassword)}
+                    className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-amber-300"
+                  >
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
                 </div>
-                <input
-                  type={showPassword ? "text" : "password"}
-                  required
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="Enter your password"
-                  className="w-full pl-9 pr-10 py-2.5 bg-[#0e2246] border border-amber-500/30 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  className="absolute inset-y-0 right-0 pr-3 flex items-center text-slate-400 hover:text-amber-300"
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              </div>
+              ) : (
+                /* OTP Flow */
+                <div className="space-y-3">
+                  {!otpSent ? (
+                    <div className="p-3 bg-[#0e2246]/70 border border-emerald-500/20 rounded-xl text-[11px] text-slate-300">
+                      6-digit login OTP aapke account ke registered{" "}
+                      <span className="text-emerald-300 font-semibold">Phone Number</span> par bheja jayega.
+                    </div>
+                  ) : (
+                    <>
+                      <div className="p-2.5 bg-emerald-950/40 border border-emerald-500/30 rounded-xl text-[11px] text-emerald-200">
+                        OTP Target Phone: <span className="font-mono font-bold">{maskedPhoneHint}</span>
+                        {devOtpPreview && (
+                          <div className="mt-1 text-amber-300 font-mono">
+                            Local Test OTP: <strong>{devOtpPreview}</strong>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="relative">
+                        <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-emerald-400/70">
+                          <KeyRound className="h-4 w-4" />
+                        </div>
+                        <input
+                          type="text"
+                          required
+                          maxLength={6}
+                          value={loginOtp}
+                          onChange={(e) => setLoginOtp(e.target.value)}
+                          placeholder="Enter 6-digit OTP"
+                          className="w-full pl-9 pr-3 py-2.5 bg-[#0e2246] border border-emerald-500/40 rounded-xl text-white placeholder-slate-400 text-sm tracking-widest font-mono focus:outline-none focus:border-emerald-400 transition"
+                        />
+                      </div>
+
+                      <div className="flex justify-end">
+                        <button
+                          type="button"
+                          onClick={handleSendLoginOtp}
+                          disabled={loading}
+                          className="text-[11px] text-amber-300 hover:underline cursor-pointer"
+                        >
+                          Resend OTP to Phone
+                        </button>
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
 
             <button
               type="submit"
               disabled={loading}
-              className={`w-full py-3 px-4 font-bold rounded-xl shadow-lg transition transform active:scale-[0.98] flex items-center justify-center gap-2 text-sm mt-2 disabled:opacity-50 ${
-                loginPortal === "admin"
-                  ? "bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white shadow-indigo-600/30"
-                  : "bg-gradient-to-r from-amber-600 via-amber-500 to-yellow-500 hover:from-amber-500 hover:to-yellow-400 text-[#071328] shadow-amber-600/30"
-              }`}
+              className="w-full py-3 px-4 bg-gradient-to-r from-amber-600 via-amber-500 to-yellow-500 hover:from-amber-500 hover:to-yellow-400 text-[#071328] font-bold rounded-xl shadow-lg shadow-amber-600/30 transition transform active:scale-[0.98] flex items-center justify-center gap-2 text-sm mt-2 disabled:opacity-50 cursor-pointer"
             >
               {loading ? (
                 <>
                   <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>Verifying Credentials...</span>
+                  <span>
+                    {authMethod === "otp" && !otpSent
+                      ? "Sending OTP to Phone..."
+                      : "Verifying Credentials..."}
+                  </span>
                 </>
               ) : (
                 <>
                   <span>
-                    {loginPortal === "admin"
-                      ? "Sign In to Admin Master Control"
-                      : "Sign In to Raghav Jewellers"}
+                    {authMethod === "otp"
+                      ? otpSent
+                        ? "Verify OTP & Sign In"
+                        : "Send OTP to Phone"
+                      : "Sign In to System"}
                   </span>
                   <ArrowRight className="w-4 h-4" />
                 </>

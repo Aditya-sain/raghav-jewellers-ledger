@@ -550,14 +550,18 @@ export const db = {
 
     const data = readDb();
     const clean = identifier.trim().toLowerCase();
-    const cleanPhone = identifier.replace(/[^0-9]/g, "");
+    const digits = identifier.replace(/[^0-9]/g, "");
+    const last10 = digits.length >= 10 ? digits.slice(-10) : digits;
 
-    return (data.users || []).find(
-      (u) =>
+    return (data.users || []).find((u) => {
+      const uDigits = u.phone.replace(/[^0-9]/g, "");
+      const uLast10 = uDigits.length >= 10 ? uDigits.slice(-10) : uDigits;
+      return (
         u.email.toLowerCase() === clean ||
         u.phone === identifier.trim() ||
-        (cleanPhone.length >= 7 && u.phone.replace(/[^0-9]/g, "") === cleanPhone)
-    );
+        (digits.length >= 7 && (uDigits === digits || (last10.length === 10 && uLast10 === last10)))
+      );
+    });
   },
 
   async getUserById(id: string): Promise<UserRecord | undefined> {
@@ -704,6 +708,39 @@ export const db = {
     const user = (data.users || []).find((u) => u.id === userId);
     if (!user) return null;
     user.role = role;
+    user.updatedAt = new Date().toISOString();
+    writeDb(data);
+    return user;
+  },
+
+  async updateUserCredentials(
+    userId: string,
+    updates: {
+      name?: string;
+      email?: string;
+      phone?: string;
+      passwordHash?: string;
+      salt?: string;
+    }
+  ): Promise<UserRecord | null> {
+    if (isPostgresConfigured()) {
+      try {
+        return await postgresDb.updateUserCredentials(userId, updates);
+      } catch (err) {
+        console.error("[PostgreSQL] Error in updateUserCredentials, falling back:", err);
+      }
+    }
+
+    const data = readDb();
+    const user = (data.users || []).find((u) => u.id === userId);
+    if (!user) return null;
+    if (updates.name) user.name = updates.name.trim();
+    if (updates.email) user.email = updates.email.trim().toLowerCase();
+    if (updates.phone) user.phone = updates.phone.trim();
+    if (updates.passwordHash && updates.salt) {
+      user.passwordHash = updates.passwordHash;
+      user.salt = updates.salt;
+    }
     user.updatedAt = new Date().toISOString();
     writeDb(data);
     return user;

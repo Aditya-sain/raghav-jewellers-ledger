@@ -657,11 +657,16 @@ export const postgresDb = {
     if (!p) throw new Error("PostgreSQL not configured");
 
     const clean = identifier.trim().toLowerCase();
-    const cleanPhone = identifier.replace(/[^0-9]/g, "");
+    const digits = identifier.replace(/[^0-9]/g, "");
+    const last10 = digits.length >= 10 ? digits.slice(-10) : digits;
 
     const res = await p.query(
-      `SELECT * FROM users WHERE LOWER(email) = $1 OR phone = $2 OR ($3 != '' AND phone = $3) LIMIT 1`,
-      [clean, identifier.trim(), cleanPhone]
+      `SELECT * FROM users
+       WHERE LOWER(email) = $1
+          OR phone = $2
+          OR ($3 != '' AND (phone = $3 OR RIGHT(REGEXP_REPLACE(phone, '[^0-9]', '', 'g'), 10) = $4))
+       LIMIT 1`,
+      [clean, identifier.trim(), digits, last10]
     );
 
     if (res.rows.length === 0) return undefined;
@@ -800,6 +805,43 @@ export const postgresDb = {
     const res = await p.query(
       "UPDATE users SET role = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 RETURNING *",
       [role, userId]
+    );
+    if (res.rows.length === 0) return null;
+    return rowToUser(res.rows[0]);
+  },
+
+  async updateUserCredentials(
+    userId: string,
+    updates: {
+      name?: string;
+      email?: string;
+      phone?: string;
+      passwordHash?: string;
+      salt?: string;
+    }
+  ): Promise<UserRecord | null> {
+    await initPostgresSchema();
+    const p = getPool();
+    if (!p) throw new Error("PostgreSQL not configured");
+
+    const res = await p.query(
+      `UPDATE users SET
+        name = COALESCE($1::text, name),
+        email = COALESCE($2::text, email),
+        phone = COALESCE($3::text, phone),
+        password_hash = COALESCE($4::text, password_hash),
+        salt = COALESCE($5::text, salt),
+        updated_at = CURRENT_TIMESTAMP
+      WHERE id = $6::text
+      RETURNING *`,
+      [
+        updates.name ? updates.name.trim() : null,
+        updates.email ? updates.email.trim().toLowerCase() : null,
+        updates.phone ? updates.phone.trim() : null,
+        updates.passwordHash || null,
+        updates.salt || null,
+        userId,
+      ]
     );
     if (res.rows.length === 0) return null;
     return rowToUser(res.rows[0]);
