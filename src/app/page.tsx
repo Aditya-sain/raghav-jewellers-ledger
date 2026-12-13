@@ -1735,11 +1735,15 @@ export default function Page() {
                   <span
                     className={`text-[10px] font-bold px-1.5 py-0.5 rounded uppercase ${
                       currentUser.role === "admin"
-                        ? "bg-amber-500/20 text-[#8b5516]"
-                        : "bg-blue-500/20 text-blue-700"
+                        ? "bg-indigo-600 text-white"
+                        : "bg-amber-500/20 text-[#8b5516]"
                     }`}
                   >
-                    {currentUser.role}
+                    {currentUser.role === "admin"
+                      ? "MASTER ADMIN"
+                      : currentUser.role === "staff"
+                      ? "SHOP OWNER"
+                      : currentUser.role}
                   </span>
                 </div>
 
@@ -3067,7 +3071,7 @@ export default function Page() {
           {/* TAB 8: ADMIN CONTROL & MASTER AUDIT LOGS                  */}
           {/* ======================================================== */}
           {activeTab === "admin" && currentUser?.role === "admin" && (
-            <AdminPanel sessionToken={sessionToken || ""} />
+            <AdminPanel sessionToken={sessionToken || ""} currentUserId={currentUser?.id} />
           )}
         </main>
       </div>

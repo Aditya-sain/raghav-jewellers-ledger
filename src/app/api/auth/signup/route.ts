@@ -5,10 +5,24 @@ import {
   generateSessionToken,
   sanitizeUser,
   extractClientIp,
+  getSessionTokenFromRequest,
 } from "@/lib/auth";
 
 export async function POST(req: Request) {
   try {
+    // Public self-registration is disabled for private business security.
+    const adminToken = getSessionTokenFromRequest(req);
+    const adminUser = adminToken ? await db.getUserBySessionToken(adminToken) : null;
+    if (!adminUser || adminUser.role !== "admin") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: "Public signup band hai. Naya account sirf Admin dwara banaya ja sakta hai.",
+        },
+        { status: 403 }
+      );
+    }
+
     const body = await req.json();
     const { name, email, phone, password, role } = body;
 

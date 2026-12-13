@@ -169,7 +169,7 @@ export async function initPostgresSchema(): Promise<boolean> {
           CREATE INDEX IF NOT EXISTS idx_audit_created_at ON audit_logs(created_at DESC);
         `);
 
-        // Create default owner/admin user if no admin exists
+        // Create default developer admin user if no admin exists
         const adminCheck = await client.query("SELECT COUNT(*) AS cnt FROM users WHERE role = 'admin'");
         const adminCount = parseInt(adminCheck.rows[0]?.cnt || "0", 10);
         if (adminCount === 0) {
@@ -181,16 +181,44 @@ export async function initPostgresSchema(): Promise<boolean> {
             ON CONFLICT (email) DO NOTHING`,
             [
               "user-admin-default",
-              "Raghav Jewellers Admin",
+              "Aditya (Developer Admin)",
               "admin@raghavjewellers.com",
-              "9729121898",
+              "9999900001",
               hash,
               salt,
               "admin",
               "ACTIVE",
             ]
           );
-          console.log("[PostgreSQL] Default Admin created: admin@raghavjewellers.com / Admin@123");
+          console.log("[PostgreSQL] Default Developer Admin created: admin@raghavjewellers.com");
+        }
+
+        // Separate shop owner phone from default admin if migrating from legacy setup
+        const staffCheck = await client.query("SELECT COUNT(*) AS cnt FROM users WHERE role = 'staff'");
+        const staffCount = parseInt(staffCheck.rows[0]?.cnt || "0", 10);
+        if (staffCount === 0) {
+          await client.query(
+            `UPDATE users SET name = 'Aditya (Developer Admin)', phone = '9999900001'
+             WHERE id = 'user-admin-default' AND phone = '9729121898'`
+          );
+          const { hash, salt } = hashPassword("Raghav@123");
+          await client.query(
+            `INSERT INTO users (
+              id, name, email, phone, password_hash, salt, role, status
+            ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
+            ON CONFLICT (email) DO NOTHING`,
+            [
+              "user-raghav-shop",
+              "Raghav Jewellers",
+              "raghav@raghavjewellers.com",
+              "9729121898",
+              hash,
+              salt,
+              "staff",
+              "ACTIVE",
+            ]
+          );
+          console.log("[PostgreSQL] Default Raghav Jewellers shop account created: raghav@raghavjewellers.com / 9729121898");
         }
 
         // Check if database orders are brand new, if so seed from database.json
@@ -272,6 +300,7 @@ export async function initPostgresSchema(): Promise<boolean> {
       }
     } catch (err) {
       console.error("[PostgreSQL] Schema init failed:", err);
+      initPromise = null;
       return false;
     }
   })();

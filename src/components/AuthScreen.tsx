@@ -16,6 +16,8 @@ import {
   AlertCircle,
   Loader2,
   HelpCircle,
+  Shield,
+  Store,
 } from "lucide-react";
 import { SafeUser } from "@/lib/auth";
 
@@ -26,6 +28,7 @@ interface AuthScreenProps {
 
 export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthScreenProps) {
   const [tab, setTab] = useState<"login" | "forgot">("login");
+  const [loginPortal, setLoginPortal] = useState<"shop" | "admin">("shop");
 
   // Login form state
   const [loginIdentifier, setLoginIdentifier] = useState("");
@@ -64,6 +67,7 @@ export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthSc
         body: JSON.stringify({
           identifier: loginIdentifier.trim(),
           password: loginPassword,
+          portal: loginPortal,
         }),
       });
 
@@ -259,6 +263,55 @@ export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthSc
         {/* ======================================================== */}
         {tab === "login" && (
           <form onSubmit={handleLogin} className="space-y-4">
+            {/* Separate Portal Mode Selector: Raghav Jewellers vs Admin */}
+            <div className="grid grid-cols-2 gap-2 p-1 bg-[#081329] border border-amber-500/20 rounded-xl">
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginPortal("shop");
+                  setErrorMsg(null);
+                }}
+                className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  loginPortal === "shop"
+                    ? "bg-gradient-to-r from-amber-500 to-yellow-500 text-[#071328] shadow-md"
+                    : "text-slate-300 hover:text-white hover:bg-white/5"
+                }`}
+              >
+                <Store className="w-3.5 h-3.5" />
+                <span>Raghav Jewellers</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginPortal("admin");
+                  setErrorMsg(null);
+                }}
+                className={`flex items-center justify-center gap-1.5 py-2 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  loginPortal === "admin"
+                    ? "bg-gradient-to-r from-indigo-500 to-purple-600 text-white shadow-md"
+                    : "text-slate-300 hover:text-white hover:bg-white/5"
+                }`}
+              >
+                <Shield className="w-3.5 h-3.5" />
+                <span>Admin Login</span>
+              </button>
+            </div>
+
+            <div className="px-3 py-2 rounded-lg bg-[#0e2246]/70 border border-amber-500/15 text-[11px] text-slate-300 flex items-center gap-2">
+              {loginPortal === "shop" ? (
+                <>
+                  <Store className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>Shop Counter Login: Billing, Bookings, Khata aur Backup ke liye</span>
+                </>
+              ) : (
+                <>
+                  <Shield className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
+                  <span>Developer Master Login: Audit Logs, Sessions aur Trash Recovery</span>
+                </>
+              )}
+            </div>
+
             <div>
               <label className="block text-xs font-medium text-amber-200/90 mb-1.5">
                 Phone Number / Email ID
@@ -272,7 +325,11 @@ export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthSc
                   required
                   value={loginIdentifier}
                   onChange={(e) => setLoginIdentifier(e.target.value)}
-                  placeholder="e.g. 9729121898 or admin@raghavjewellers.com"
+                  placeholder={
+                    loginPortal === "shop"
+                      ? "e.g. 9729121898 or raghav@raghavjewellers.com"
+                      : "e.g. admin@raghavjewellers.com"
+                  }
                   className="w-full pl-9 pr-3 py-2.5 bg-[#0e2246] border border-amber-500/30 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:border-amber-400 focus:ring-1 focus:ring-amber-400 transition"
                 />
               </div>
@@ -314,7 +371,11 @@ export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthSc
             <button
               type="submit"
               disabled={loading}
-              className="w-full py-3 px-4 bg-gradient-to-r from-amber-600 via-amber-500 to-yellow-500 hover:from-amber-500 hover:to-yellow-400 text-[#071328] font-bold rounded-xl shadow-lg shadow-amber-600/30 transition transform active:scale-[0.98] flex items-center justify-center gap-2 text-sm mt-2 disabled:opacity-50"
+              className={`w-full py-3 px-4 font-bold rounded-xl shadow-lg transition transform active:scale-[0.98] flex items-center justify-center gap-2 text-sm mt-2 disabled:opacity-50 ${
+                loginPortal === "admin"
+                  ? "bg-gradient-to-r from-indigo-600 via-indigo-500 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white shadow-indigo-600/30"
+                  : "bg-gradient-to-r from-amber-600 via-amber-500 to-yellow-500 hover:from-amber-500 hover:to-yellow-400 text-[#071328] shadow-amber-600/30"
+              }`}
             >
               {loading ? (
                 <>
@@ -323,21 +384,15 @@ export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthSc
                 </>
               ) : (
                 <>
-                  <span>Sign In to System</span>
+                  <span>
+                    {loginPortal === "admin"
+                      ? "Sign In to Admin Master Control"
+                      : "Sign In to Raghav Jewellers"}
+                  </span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
             </button>
-
-            {/* Quick Demo Credentials Card */}
-            <div className="mt-4 p-3 bg-amber-500/10 border border-amber-500/20 rounded-xl text-[11px] text-amber-300/90">
-              <div className="flex items-center gap-1 font-semibold text-amber-300 mb-1">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Default Admin Login:</span>
-              </div>
-              <p>Email: <span className="font-mono text-white">admin@raghavjewellers.com</span> or Phone: <span className="font-mono text-white">9729121898</span></p>
-              <p>Password: <span className="font-mono text-white">Admin@123</span></p>
-            </div>
           </form>
         )}
 
@@ -365,7 +420,7 @@ export default function AuthScreen({ onLoginSuccess, supersededMessage }: AuthSc
                       required
                       value={forgotIdentifier}
                       onChange={(e) => setForgotIdentifier(e.target.value)}
-                      placeholder="e.g. 9729121898 or admin@raghavjewellers.com"
+                      placeholder="e.g. 9729121898 or raghav@raghavjewellers.com"
                       className="w-full pl-9 pr-3 py-2.5 bg-[#0e2246] border border-amber-500/30 rounded-xl text-white placeholder-slate-400 text-sm focus:outline-none focus:border-amber-400 transition"
                     />
                   </div>

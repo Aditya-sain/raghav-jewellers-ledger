@@ -143,22 +143,71 @@ function readDb(): DatabaseSchema {
     const content = fs.readFileSync(dbFilePath, "utf-8");
     const parsed: DatabaseSchema = JSON.parse(content);
     if (!parsed.users || parsed.users.length === 0) {
-      const { hash, salt } = hashPassword("Admin@123");
+      const adminCreds = hashPassword("Admin@123");
+      const shopCreds = hashPassword("Raghav@123");
+      const nowIso = new Date().toISOString();
       parsed.users = [
         {
           id: "user-admin-default",
-          name: "Raghav Jewellers Admin",
+          name: "Aditya (Developer Admin)",
           email: "admin@raghavjewellers.com",
-          phone: "9729121898",
-          passwordHash: hash,
-          salt: salt,
+          phone: "9999900001",
+          passwordHash: adminCreds.hash,
+          salt: adminCreds.salt,
           role: "admin",
           status: "ACTIVE",
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        },
+        {
+          id: "user-raghav-shop",
+          name: "Raghav Jewellers",
+          email: "raghav@raghavjewellers.com",
+          phone: "9729121898",
+          passwordHash: shopCreds.hash,
+          salt: shopCreds.salt,
+          role: "staff",
+          status: "ACTIVE",
+          createdAt: nowIso,
+          updatedAt: nowIso,
         },
       ];
       writeDb(parsed);
+    } else {
+      let modifiedUsers = false;
+      const adminUser = parsed.users.find((u) => u.id === "user-admin-default");
+      const hasShopUser = parsed.users.some(
+        (u) => u.id === "user-raghav-shop" || u.role === "staff"
+      );
+
+      if (adminUser && adminUser.phone === "9729121898" && !hasShopUser) {
+        adminUser.name = "Aditya (Developer Admin)";
+        adminUser.phone = "9999900001";
+        adminUser.updatedAt = new Date().toISOString();
+        modifiedUsers = true;
+      }
+
+      if (!hasShopUser && !parsed.users.some((u) => u.email === "raghav@raghavjewellers.com")) {
+        const shopCreds = hashPassword("Raghav@123");
+        const nowIso = new Date().toISOString();
+        parsed.users.push({
+          id: "user-raghav-shop",
+          name: "Raghav Jewellers",
+          email: "raghav@raghavjewellers.com",
+          phone: "9729121898",
+          passwordHash: shopCreds.hash,
+          salt: shopCreds.salt,
+          role: "staff",
+          status: "ACTIVE",
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
+        modifiedUsers = true;
+      }
+
+      if (modifiedUsers) {
+        writeDb(parsed);
+      }
     }
     if (!parsed.auditLogs) parsed.auditLogs = [];
     if (!parsed.passwordResets) parsed.passwordResets = [];

@@ -13,7 +13,7 @@ const loginAttemptMap = new Map<string, { count: number; lockedUntil: number }>(
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    const { identifier, password } = body;
+    const { identifier, password, portal } = body;
 
     const ip = extractClientIp(req);
     const userAgent = req.headers.get("user-agent") || "Unknown Device";
@@ -134,6 +134,53 @@ export async function POST(req: Request) {
 
     // Success: clear rate limiter
     loginAttemptMap.delete(rateKey);
+
+    // Enforce strict portal separation between Shop Login & Admin Login
+    if (portal === "admin" && user.role !== "admin") {
+      await db.createAuditLog({
+        userId: user.id,
+        userName: user.name,
+        userEmail: user.email,
+        userRole: user.role,
+        action: "LOGIN_FAILED",
+        entityType: "auth",
+        details: `Portal mismatch: Non-admin user '${user.email}' tried signing into Developer Admin Portal.`,
+        ipAddress: ip,
+        userAgent,
+      });
+
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Yeh login sirf Developer Admin ke liye hai. Raghav Jewellers account ke liye 'Raghav Jewellers' mode select karein.",
+        },
+        { status: 403 }
+      );
+    }
+
+    if (portal === "shop" && user.role === "admin") {
+      await db.createAuditLog({
+        userId: user.id,
+        userName: user.name,
+        userEmail: user.email,
+        userRole: user.role,
+        action: "LOGIN_FAILED",
+        entityType: "auth",
+        details: `Portal mismatch: Admin account '${user.email}' tried signing into Shop Counter Portal.`,
+        ipAddress: ip,
+        userAgent,
+      });
+
+      return NextResponse.json(
+        {
+          success: false,
+          error:
+            "Yeh Admin Master account hai! Kripya upar 'Admin Login' mode select karke sign in karein.",
+        },
+        { status: 403 }
+      );
+    }
 
     // Single-Session Enforcement:
     // Generate fresh session token. If the user was logged in elsewhere, that old token will now be invalid.
